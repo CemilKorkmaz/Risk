@@ -96,6 +96,20 @@ jobs:
           echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
           ls -la "$OUT"
 
+      - name: APK doğrula
+        run: |
+          echo "::notice::APK: $APK_NAME ($(stat -c%s "$APK_NAME") bayt)"
+          unzip -l "$APK_NAME" | grep -E "assets/(index\.html|styles\.css|js/vendor/pdf\.min\.js|js/lib/parser\.js)|classes\.dex|AndroidManifest" | while IFS= read -r line; do
+            echo "::notice::$line"
+          done
+          unzip -l "$APK_NAME" | grep -q "assets/index.html" || { echo "::error::APK içinde assets/index.html YOK — varlık kaynak dizini paketlenmedi!"; exit 1; }
+          unzip -l "$APK_NAME" | grep -q "assets/js/vendor/pdf.min.js" || { echo "::error::APK içinde pdf.js YOK!"; exit 1; }
+          SIG="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          if [ -x "$SIG" ]; then
+            "$SIG" verify "$APK_NAME" || { echo "::error::APK imzası doğrulanamadı!"; exit 1; }
+            echo "::notice::APK imzası geçerli"
+          fi
+
       - name: APK'yi iş artifact'ı olarak yükle
         uses: actions/upload-artifact@v4
         with:
