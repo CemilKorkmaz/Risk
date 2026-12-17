@@ -132,7 +132,8 @@ class MainActivity : Activity() {
         /**
          * Harici turkiye.gov.tr bağlantısını açar.
          * Önce e-Devlet Kapısı uygulaması sayfayı alabiliyorsa onda açar,
-         * değilse tarayıcıya düşer. Yalnızca https://*.turkiye.gov.tr kabul edilir.
+         * değilse tarayıcıya düşer. Yalnızca turkiye.gov.tr alanındaki
+         * https bağlantıları kabul edilir.
          */
         @JavascriptInterface
         fun openUrl(url: String): Boolean {
