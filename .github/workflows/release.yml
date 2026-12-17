@@ -71,7 +71,16 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease assembleDebug --no-daemon
+          set -o pipefail
+          ./gradlew assembleRelease assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+            echo "::group::Gradle son satırlar"
+            tail -n 50 "$RUNNER_TEMP/gradle.log"
+            echo "::endgroup::"
+            grep -n -E "FAILURE:|What went wrong|^e: |error:|Caused by:" -A 4 "$RUNNER_TEMP/gradle.log" | tail -n 60 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
 
       - name: Çıktıyı adlandır
         run: |
