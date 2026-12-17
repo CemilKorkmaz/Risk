@@ -67,7 +67,7 @@ class MainActivity : Activity() {
                 callback: ValueCallback<Array<Uri>>?,
                 params: FileChooserParams?
             ): Boolean {
-                filePathCallback?.onReceiveFilePaths(null)
+                filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -99,9 +99,9 @@ class MainActivity : Activity() {
             filePathCallback = null
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (uri != null) {
-                cb.onReceiveFilePaths(arrayOf(uri))
+                cb.onReceiveValue(arrayOf(uri))
             } else {
-                cb.onReceiveFilePaths(null)
+                cb.onReceiveValue(null)
             }
         }
     }
