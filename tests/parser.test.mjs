@@ -116,6 +116,21 @@ const t = Diff.reportTotals(report);
 ok(t.count === 4 && t.debt === 238596 && t.limit === 272900, 'toplam hesabı: ' + JSON.stringify(t));
 ok(Math.round(Diff.utilization(t) * 10) === 874 || Diff.utilization(t) > 87, 'kullanım: ' + Diff.utilization(t));
 
+// Limiti olmayan kayıt (ihtiyaç kredisi) kullanım oranını etkilemez
+const tLoan = Diff.reportTotals({
+  credits: [
+    { bank: 'X BANK', type: 'Kredi Kartı', limit: 10000, debt: 8500 },
+    { bank: 'Y BANK', type: 'İhtiyaç Kredisi', limit: null, debt: 50000 }
+  ]
+});
+ok(Math.abs(Diff.utilization(tLoan) - 85) < 0.01,
+  'limiti olmayan kayıt dışlanır (%85 beklenen): ' + Diff.utilization(tLoan));
+ok(tLoan.debt === 58500, 'toplam borç hâlâ her şeyi içerir: ' + tLoan.debt);
+ok(tLoan.usageLimit === 10000 && tLoan.usageDebt === 8500,
+  'kullanım payı/paydası yalnız limitli kayıtlar: ' + tLoan.usageLimit + '/' + tLoan.usageDebt);
+const tNoLimit = Diff.reportTotals({ credits: [{ bank: 'Y BANK', type: 'İhtiyaç Kredisi', limit: null, debt: 50000 }] });
+ok(Diff.utilization(tNoLimit) === null, 'sadece limitsiz kayıt → oran yok');
+
 // yeni kart durumu
 const cur2 = JSON.parse(JSON.stringify(report));
 cur2.credits.push({ bank: 'AKBANK T.A.Ş.', type: 'Kredi Kartı', limit: 20000, debt: 1500, overdue: 0, installment: null, lastUpdate: '16/12/2026', openDate: '', relation: '', extra: {} });
