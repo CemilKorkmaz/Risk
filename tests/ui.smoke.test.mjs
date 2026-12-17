@@ -66,7 +66,7 @@ ok(doc.getElementById('view-dashboard').classList.contains('active'), 'panel sek
 
 // Boş durum görünümü
 ok(doc.getElementById('dash-import'), 'boş durum içe aktarma düğmesi');
-ok(doc.getElementById('dash-demo'), 'örnek veri düğmesi');
+ok(!doc.getElementById('dash-demo'), 'örnek veri düğmesi kaldırıldı');
 ok(doc.getElementById('dash-gov'), 'boş durumda Rapor Al butonu');
 ok(doc.getElementById('view-dashboard').querySelectorAll('.quota-cell').length === 3, 'boş durumda kontenjan hücreleri');
 
@@ -127,6 +127,7 @@ cards.querySelectorAll('[data-seg]').forEach((b) => {
   if (b.getAttribute('data-seg') === 'manual') b.click();
 });
 ok(doc.getElementById('view-cards').textContent.includes('Garanti'), 'manuel kart listesi');
+ok(!doc.getElementById('manual-add'), 'manuel ekleme butonu kaldırıldı');
 
 // Rapor sekmesi
 window.UI.setTab('report');
@@ -159,19 +160,19 @@ window.UI.closeTopModal();
 await new Promise((r) => setTimeout(r, 260));
 ok(!doc.querySelector('.modal'), 'modal kapandı');
 
-// Manuel kart formu
+// Manuel kart formu: ekleme yok, yalnız mevcut kartı düzenleme
 window.UI.openManualForm(null);
 await new Promise((r) => setTimeout(r, 30));
-modal = doc.querySelector('.modal');
-ok(modal && modal.querySelector('#mf-save'), 'manuel form açıldı');
-modal.querySelector('#mf-name').value = 'Test Bankası';
-modal.querySelector('#mf-limit').value = '10.000,50';
-modal.querySelector('#mf-debt').value = '2500';
-modal.querySelector('#mf-save').click();
+ok(!doc.querySelector('.modal'), 'openManualForm(null) form açmaz (ekleme kaldırıldı)');
+const mId = window.Store.get().manual[0].id;
+window.UI.openManualForm(mId);
 await new Promise((r) => setTimeout(r, 30));
-const st = window.Store.get();
-ok(st.manual.some((m) => m.name === 'Test Bankası'), 'manuel kart kaydedildi');
-ok(st.manual.find((m) => m.name === 'Test Bankası').limit === 10000.5, 'limit ayrıştırıldı: ' + st.manual.find((m) => m.name === 'Test Bankası').limit);
+modal = doc.querySelector('.modal');
+ok(modal && modal.querySelector('#mf-save'), 'mevcut manuel kart düzenleme formu açıldı');
+ok(modal && modal.textContent.includes('Kartı Düzenle'), 'form başlığı: düzenleme');
+ok(modal && modal.querySelector('#mf-name').value.length > 0, 'kart adı dolu: ' + (modal && modal.querySelector('#mf-name').value));
+window.UI.closeTopModal();
+await new Promise((r) => setTimeout(r, 260));
 
 // Ayarlar modalı (önceki modalın kapanmasını bekle)
 await new Promise((r) => setTimeout(r, 300));
@@ -179,6 +180,8 @@ doc.getElementById('btn-settings').click();
 await new Promise((r) => setTimeout(r, 30));
 modal = doc.querySelector('.modal');
 ok(modal && modal.textContent.includes('Veriyi dışa aktar'), 'ayarlar açıldı');
+ok(!modal.querySelector('[data-menu="manual"]'), 'ayarlar: manuel ekleme girişi yok');
+ok(!modal.querySelector('[data-menu="demo"]'), 'ayarlar: örnek veri girişi yok');
 window.UI.closeTopModal();
 await new Promise((r) => setTimeout(r, 260));
 
@@ -192,17 +195,18 @@ await new Promise((r) => setTimeout(r, 320));
 modal = doc.querySelector('.modal');
 ok(modal && modal.querySelector('#rm-count'), 'hatırlatıcı modalı açıldı');
 ok(modal.querySelectorAll('#rm-count button').length === 3, '3 seçenek: kapalı/1/2');
-// 2 bildirim seç → iki gün girdisi çıkar
-modal.querySelectorAll('#rm-count button').forEach((b) => {
-  if (b.getAttribute('data-c') === '2') b.click();
-});
-ok(modal.querySelectorAll('.rm-day').length === 2, '2 gün girdisi göründü: ' + modal.querySelectorAll('.rm-day').length);
-modal.querySelectorAll('.rm-day')[0].value = '7';
-modal.querySelectorAll('.rm-day')[1].value = '17';
-modal.querySelector('#rm-time').value = '09:00';
+// Varsayılan: 1. ve 3. Cuma modu seçili, gün girdisi yok, önizleme var
+ok(modal.querySelector('#rm-mode button[data-m="friday"]').classList.contains('active'),
+  'varsayılan 1. ve 3. Cuma seçili');
+ok(!modal.querySelector('.rm-day'), 'friday modda gün girdisi yok');
+ok(modal.textContent.includes('1. cuma'), 'sıradaki cuma önizlemesi görünüyor');
 // Android köprüsü (uyarımları yakala)
 let bridgedReminder = null;
-window.AndroidBridge = { setReminder: (j) => { bridgedReminder = JSON.parse(j); return 'ok'; } };
+let bridgedOverdue = null;
+window.AndroidBridge = {
+  setReminder: (j) => { bridgedReminder = JSON.parse(j); return 'ok'; },
+  setOverdueReminder: (j) => { bridgedOverdue = JSON.parse(j); return 'ok'; }
+};
 // Test harness'ında main state ile Store hafızası ayrıştı; raporları hafızaya tohumla
 window.Store.saveNow({
   v: 1,
@@ -210,26 +214,62 @@ window.Store.saveNow({
   manual: window.Store.get().manual || [],
   settings: window.Store.get().settings
 });
+// Varsayılanı olduğu gibi kaydet
 modal.querySelector('#rm-save').click();
 await new Promise((r) => setTimeout(r, 320));
-ok(bridgedReminder && bridgedReminder.count === 2 && bridgedReminder.days.join(',') === '7,17',
-  'köprüye gönderildi: ' + JSON.stringify(bridgedReminder));
+ok(bridgedReminder && bridgedReminder.count === 2 && bridgedReminder.mode === 'friday',
+  'varsayılan köprüye gitti: ' + JSON.stringify(bridgedReminder));
 ok(!doc.querySelector('.modal'), 'kapatıldıktan sonra modal yok');
-const remState = window.Store.get().settings && window.Store.get().settings.reminder;
-ok(remState && remState.count === 2 && remState.days.join(',') === '7,17' && remState.time === '09:00',
-  'ayarlar state\'te: ' + JSON.stringify(remState));
+let remState = window.Store.get().settings && window.Store.get().settings.reminder;
+ok(remState && remState.count === 2 && remState.mode === 'friday',
+  'state friday varsayılan: ' + JSON.stringify(remState));
 ok(window.Store.get().reports.length === 2,
-  'hatırlatıcı kaydı raporları silmez (bulunan: ' + window.Store.get().reports.length +
-  ', ayar: ' + JSON.stringify(window.Store.get().settings) + ')');
-// normalize: geçersiz günler süzülür
+  'hatırlatıcı kaydı raporları silmez (bulunan: ' + window.Store.get().reports.length + ')');
+// Özel gün moduna geç: 7 ve 17
+doc.getElementById('btn-settings').click();
+await new Promise((r) => setTimeout(r, 30));
+modal = doc.querySelector('.modal');
+modal.querySelector('[data-menu="reminder"]').click();
+await new Promise((r) => setTimeout(r, 320));
+modal = doc.querySelector('.modal');
+modal.querySelector('#rm-mode button[data-m="custom"]').click();
+ok(modal.querySelectorAll('.rm-day').length === 2,
+  'özel günde 2 gün girdisi: ' + modal.querySelectorAll('.rm-day').length);
+modal.querySelectorAll('.rm-day')[0].value = '7';
+modal.querySelectorAll('.rm-day')[1].value = '17';
+modal.querySelector('#rm-time').value = '09:00';
+modal.querySelector('#rm-save').click();
+await new Promise((r) => setTimeout(r, 320));
+ok(bridgedReminder && bridgedReminder.mode === 'custom' && bridgedReminder.days.join(',') === '7,17',
+  'özel gün köprüye gitti: ' + JSON.stringify(bridgedReminder));
+remState = window.Store.get().settings && window.Store.get().settings.reminder;
+ok(remState && remState.mode === 'custom' && remState.days.join(',') === '7,17' && remState.time === '09:00',
+  'ayarlar state\'te: ' + JSON.stringify(remState));
+// normalize: geçersiz günler süzülür; gün'siz eski kayıt friday'e düşer
 window.Store.saveNow({
   v: 1,
   reports: window.Store.get().reports,
   manual: window.Store.get().manual,
-  settings: { reminder: { count: 2, days: [7, 17, 40, 'x'], time: '09:00' } }
+  settings: { reminder: { count: 2, mode: 'custom', days: [7, 17, 40, 'x'], time: '09:00' } }
 });
-const nr = window.Store.get().settings.reminder;
+let nr = window.Store.get().settings.reminder;
 ok(nr.days.join(',') === '7,17', 'normalize geçersiz günleri süzer: ' + JSON.stringify(nr.days));
+ok(nr.mode === 'custom', 'normalize modu korur: ' + nr.mode);
+window.Store.saveNow({
+  v: 1,
+  reports: window.Store.get().reports,
+  manual: window.Store.get().manual,
+  settings: { reminder: { count: 2, days: [], time: '09:00' } }
+});
+nr = window.Store.get().settings.reminder;
+ok(nr.mode === 'friday', 'günü olmayan kayıt friday varsayılanına düşer: ' + nr.mode);
+// Gecikmeli borç: yüklemeden 5 gün sonra tek bildirim (tutar + iptal)
+window.__syncOverdue({ credits: [{ over: 0 }, { over: 9923 }, { over: 12918 }] });
+ok(bridgedOverdue && bridgedOverdue.amount === 22841,
+  'gecikmeli borç toplamı köprüye gitti: ' + JSON.stringify(bridgedOverdue));
+window.__syncOverdue({ credits: [] });
+ok(bridgedOverdue && bridgedOverdue.amount === 0,
+  'gecikmeli borç yoksa bekleyen bildirim iptal (0): ' + JSON.stringify(bridgedOverdue));
 delete window.AndroidBridge;
 
 // Geri düğmesi davranışı
@@ -247,6 +287,7 @@ await new Promise((r) => setTimeout(r, 30));
 modal = doc.querySelector('.modal');
 ok(modal && modal.textContent.includes('PDF'), 'FAB menüsü');
 ok(modal && modal.textContent.includes('e-Devlet'), 'FAB menüsünde Rapor Al girişi');
+ok(!modal.textContent.includes('Manuel'), 'FAB menüsünde manuel ekleme yok');
 window.UI.closeTopModal();
 
 ok(errors.length === 0, 'JS hatası yok: ' + errors.join(' | '));

@@ -215,6 +215,42 @@ class MainActivity : Activity() {
                 "hata"
             }
         }
+
+        /**
+         * Gecikmeli borç hatırlatıcısı: rapor yükleme anından 5 gün sonrasına
+         * tek seferlik bildirim kurar. amount <= 0 ise bekleyeni iptal eder
+         * (rapor başına en fazla 1 bildirim).
+         * Dönen: "ok" | "iptal" | "izin" | "hata"
+         */
+        @JavascriptInterface
+        fun setOverdueReminder(json: String): String {
+            return try {
+                val o = JSONObject(json)
+                val amount = o.optDouble("amount", 0.0)
+                if (!(amount > 0)) {
+                    Reminder.cancelOverdue(this@MainActivity)
+                    Reminder.clearOverdue(this@MainActivity)
+                    return "iptal"
+                }
+                val triggerAt = System.currentTimeMillis() + 5L * 24 * 60 * 60 * 1000
+                val res = Reminder.scheduleOverdue(this@MainActivity, amount, triggerAt)
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    runOnUiThread {
+                        requestPermissions(
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            NOTIF_PERM_REQ
+                        )
+                    }
+                    return "izin"
+                }
+                res
+            } catch (e: Exception) {
+                "hata"
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
