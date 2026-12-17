@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Uygulama yalnızca 127.0.0.1 üzerindeki kendi yerel sunucusunu yükler
+  (diğer hiçbir ağ çağrısı yoktur). Açık bağlantı (cleartext) bu nedenle serbesttir.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

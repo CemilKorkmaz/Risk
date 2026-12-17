@@ -1,0 +1,22 @@
+# Bağımlılıklar
+node_modules/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/signing/
+android/*.keystore
+*.jks
+*.p12
+
+# Üretim artıkları
+*.apk
+*.aab
+__pycache__/
+*.pyc
+
+# Sistem
+.DS_Store
+*.log
