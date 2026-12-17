@@ -107,16 +107,25 @@
    * Gecikmeli borç her zaman detaydan toplanır (özet tablosunda yok).
    */
   function reportTotals(report) {
-    var out = { count: 0, limit: null, debt: null, overdue: null };
+    var out = { count: 0, limit: null, debt: null, overdue: null, usageLimit: 0, usageDebt: 0 };
     if (!report) return out;
     var credits = report.credits || [];
     var sumLimit = 0, sumDebt = 0, sumOverdue = 0, hasLimit = false, hasDebt = false;
+    var sumUsedLimit = 0, sumUsedDebt = 0;
     for (var i = 0; i < credits.length; i++) {
       var c = credits[i];
       if (c.limit !== null && c.limit !== undefined) { sumLimit += c.limit; hasLimit = true; }
       if (c.debt !== null && c.debt !== undefined) { sumDebt += c.debt; hasDebt = true; }
       if (c.overdue) sumOverdue += c.overdue;
+      // Limit kullanım oranı: limiti olmayan kayıtlar (ihtiyaç kredisi vb.)
+      // hem paya hem paydaya girmez
+      if (c.limit !== null && c.limit !== undefined && c.limit > 0) {
+        sumUsedLimit += c.limit;
+        if (c.debt !== null && c.debt !== undefined) sumUsedDebt += c.debt;
+      }
     }
+    out.usageLimit = sumUsedLimit;
+    out.usageDebt = sumUsedDebt;
     var st = report.summaryTotals;
     if (st && st.genel) {
       out.count = st.genel.count || 0;
@@ -135,10 +144,17 @@
     return out;
   }
 
-  /** Kullanım oranı: borç / limit (0-100 arası) */
+  /**
+   * Kullanım oranı: limiti olan kayıtların borcu / limiti (yüzde).
+   * Limiti olmayan kayıtlar (ihtiyaç kredisi vb.) oranı etkilemez.
+   */
   function utilization(totals) {
-    if (!totals || !totals.limit || !totals.debt || totals.limit <= 0) return null;
-    return (totals.debt / totals.limit) * 100;
+    if (!totals) return null;
+    var hasUsage = totals.usageLimit > 0;
+    var limit = hasUsage ? totals.usageLimit : totals.limit;
+    var debt = hasUsage ? totals.usageDebt : totals.debt;
+    if (!limit || limit <= 0 || debt === null || debt === undefined) return null;
+    return (debt / limit) * 100;
   }
 
   return {
