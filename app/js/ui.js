@@ -178,6 +178,30 @@
 
   /* ---------- görünüm: Panel ---------- */
 
+  /** Rapor kontenjanı kartı: günde 1, ayda 4, yılda 24 + e-Devlet butonu. */
+  function quotaHtml() {
+    var q = Quota.compute(S.get().reports, new Date());
+    function cell(c, label) {
+      var cls = c.remaining === 0 ? 'q-zero'
+        : (c.used / c.limit >= 0.75 ? 'q-low' : 'q-ok');
+      return '<div class="quota-cell">' +
+        '<div class="quota-num ' + cls + '">' + c.remaining + '</div>' +
+        '<div class="quota-label">' + label + '</div>' +
+        '<div class="quota-sub">' + c.used + '/' + c.limit + ' kullanıldı</div>' +
+        '</div>';
+    }
+    return '<div class="card quota-card">' +
+      '<div class="section-title" style="margin-top:0">Rapor Kontenjanı</div>' +
+      '<div class="quota-grid">' +
+      cell(q.day, 'Bugün') +
+      cell(q.month, 'Bu Ay') +
+      cell(q.year, 'Bu Yıl') +
+      '</div>' +
+      '<button class="btn btn-primary" id="dash-gov" style="width:100%">🌐 e-Devlet\'ten Rapor Al</button>' +
+      '<div class="small muted" style="text-align:center;margin-top:8px">Günde 1, ayda 4, yılda 24 hakkınız var. Sayaç, uygulamaya eklediğiniz raporlara göre hesaplanır.</div>' +
+      '</div>';
+  }
+
   function renderDashboard() {
     var v = document.getElementById('view-dashboard');
     var st = S.get();
@@ -195,6 +219,7 @@
         '<button class="btn btn-primary" id="dash-import">PDF\'den Rapor Yükle</button>' +
         '<button class="btn btn-ghost" id="dash-demo" style="max-width:300px;margin:10px auto 0;display:flex;">Örnek veriyle incele</button>' +
         '</div>' +
+        quotaHtml() +
         '<div class="card card-tight">' +
         '<div class="section-title" style="margin-top:0">Nasıl çalışır?</div>' +
         '<div class="row"><div class="row-main"><div class="row-title">1. Raporu alın</div><div class="row-sub">e-Devlet → Risk Merkezi Raporu Başvurusu → PDF indir</div></div></div>' +
@@ -205,6 +230,8 @@
       if (bi) bi.onclick = function () { actions.pickPdf(); };
       var bd = document.getElementById('dash-demo');
       if (bd) bd.onclick = function () { actions.loadDemo(); };
+      var bg0 = document.getElementById('dash-gov');
+      if (bg0) bg0.onclick = function () { actions.openGov(); };
       return;
     }
 
@@ -245,6 +272,9 @@
       if (totals.limit > 0) {
         html += '<div class="card card-tight"><div class="stat-foot" style="justify-content:space-between"><span class="small muted">Limit kullanımı</span><b class="small">' + esc(pctNum(totals)) + '</b></div>' + utilBar(totals.debt, totals.limit) + '</div>';
       }
+
+      // Rapor kontenjanı sayacı
+      html += quotaHtml();
 
       // Grafik
       html += '<div class="card"><div class="section-title" style="margin-top:0">Borç Trendi</div>' + chartHtml(list.slice().reverse()) + '</div>';
@@ -303,6 +333,8 @@
     v.querySelectorAll('.row[data-manual]').forEach(function (row) {
       row.onclick = function () { openManualForm(row.getAttribute('data-manual')); };
     });
+    var bg = document.getElementById('dash-gov');
+    if (bg) bg.onclick = function () { actions.openGov(); };
   }
 
   function pctText(t) {
@@ -1076,6 +1108,7 @@
         '<h3>Ekle</h3><div class="menu-list">' +
         menuItem('f-import', '📥', 'PDF\'den rapor yükle', 'e-Devlet Risk Merkezi Raporu') +
         menuItem('f-manual', '➕', 'Manuel kart ekle', 'Raporda görünmeyen kart') +
+        menuItem('f-gov', '🌐', 'e-Devlet\'ten rapor al', 'TBB Risk Merkezi başvurusu') +
         '</div>'
       );
       m.modal.querySelectorAll('[data-menu]').forEach(function (b) {
@@ -1084,6 +1117,7 @@
           closeModal(m);
           setTimeout(function () {
             if (act2 === 'f-import') actions.pickPdf();
+            else if (act2 === 'f-gov') actions.openGov();
             else openManualForm(null);
           }, 60);
         };
