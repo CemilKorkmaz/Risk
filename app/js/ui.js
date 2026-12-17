@@ -264,7 +264,9 @@
         statTile('Toplam Limit', money(totals.limit), d ? chipFor(d.totals.limitDelta, { invert: true }) : '') +
         statTile('Gecikmeli Borç', money(totals.overdue), d ? chipFor(d.totals.overdueDelta) : '') +
         statTile('Limit Kullanımı', pctText(totals), '<span class="chip info">' + esc(money(udebt, { symbol: false })) + ' / ' + esc(money(ulim, { symbol: false })) + '</span>') +
-        statTile('Manuel Kart', mt.count ? money(mt.debt) : '—', mt.count ? '<span class="chip info">' + mt.count + ' kart</span>' : '<span class="chip flat">yok</span>') +
+        (mt.count
+          ? statTile('Manuel Kart', money(mt.debt), '<span class="chip info">' + mt.count + ' kart</span>')
+          : '') +
         '</div>';
 
       // Kullanım çubuğu
@@ -846,7 +848,7 @@
       '<hr style="border:0;border-top:1px solid var(--line);margin:8px 4px">' +
       menuItem('reminder', '⏰', 'Rapor hatırlatıcısı', reminderSummary()) +
       menuItem('wipe', '🗑', 'Tüm verileri sil', 'Raporlar ve manuel kartlar', true) +
-      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.5') +
+      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.6') +
       '</div>';
 
     var m = openModal(html);
@@ -905,6 +907,11 @@
     return d ? d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() : '';
   }
 
+  /** Cuma modu etiketi: 1 bildirim → yalnız 1. Cuma */
+  function fridayLabel(count) {
+    return count === 1 ? '1. Cuma' : '1. ve 3. Cuma';
+  }
+
   /**
    * Rapor hatırlatıcısı: ayda 1 veya 2 bildirim.
    * Zamanlama: varsayılan ayın 1. ve 3. haftasının cuması; istenirse özel gün(ler).
@@ -932,7 +939,7 @@
       '<div id="rm-body"' + (sel ? '' : ' style="display:none"') + '>' +
       '<div class="field"><label>Zamanlama</label>' +
       '<div class="seg" id="rm-mode">' +
-      '<button data-m="friday" class="' + (mode === 'friday' ? 'active' : '') + '">1. ve 3. Cuma</button>' +
+      '<button data-m="friday" class="' + (mode === 'friday' ? 'active' : '') + '">' + fridayLabel(sel) + '</button>' +
       '<button data-m="custom" class="' + (mode === 'custom' ? 'active' : '') + '">Özel gün</button>' +
       '</div></div>' +
       '<div class="field"><label id="rm-when-label">Sıradaki bildirimler</label><div id="rm-when"></div></div>' +
@@ -984,6 +991,8 @@
         b.classList.add('active');
         var body = m.modal.querySelector('#rm-body');
         body.style.display = sel ? '' : 'none';
+        var fl = m.modal.querySelector('#rm-mode button[data-m="friday"]');
+        if (fl) fl.textContent = fridayLabel(sel);
         if (sel) renderWhen();
       };
     });
@@ -1105,7 +1114,7 @@
       '<p class="desc">e-Devlet üzerinden aldığınız <b>TBB Risk Merkezi Raporu</b> PDF\'lerini yükleyip kartlarınızı, limitlerinizi ve borçlarınızı takip eder. Her yeni raporda önceki rapora göre artış/azalışları gösterir.</p>' +
       '<div class="notice info" style="margin-bottom:10px">🔒 Tüm veriler yalnızca cihazınızda saklanır; hiçbir sunucuya gönderilmez.</div>' +
       '<div class="detail-grid">' +
-      cell('Sürüm', '1.0.5') +
+      cell('Sürüm', '1.0.6') +
       cell('Kaynak', 'TBB Risk Merkezi') +
       '</div>' +
       '<p class="desc small">Raporunuzu e-Devlet\'ten alın: <b>e-Devlet → Risk Merkezi Raporu Başvurusu → Raporu Görüntüle → PDF İndir</b>. Günde 1, ayda 4 rapor ücretsizdir.</p>' +

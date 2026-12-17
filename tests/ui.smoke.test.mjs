@@ -174,6 +174,16 @@ ok(modal && modal.querySelector('#mf-name').value.length > 0, 'kart adı dolu: '
 window.UI.closeTopModal();
 await new Promise((r) => setTimeout(r, 260));
 
+// Manuel kart yokken panelde "Manuel Kart" kutusu görünmez
+const manualBak = window.Store.get().manual;
+window.Store.saveNow({ v: 1, reports: window.Store.get().reports, manual: [], settings: window.Store.get().settings });
+window.UI.setTab('dashboard');
+window.UI.render();
+ok(!doc.getElementById('view-dashboard').textContent.includes('Manuel Kart'),
+  'manuel yokken panelde Manuel Kart kutusu yok');
+window.Store.saveNow({ v: 1, reports: window.Store.get().reports, manual: manualBak, settings: window.Store.get().settings });
+window.UI.render();
+
 // Ayarlar modalı (önceki modalın kapanmasını bekle)
 await new Promise((r) => setTimeout(r, 300));
 doc.getElementById('btn-settings').click();
@@ -200,6 +210,19 @@ ok(modal.querySelector('#rm-mode button[data-m="friday"]').classList.contains('a
   'varsayılan 1. ve 3. Cuma seçili');
 ok(!modal.querySelector('.rm-day'), 'friday modda gün girdisi yok');
 ok(modal.textContent.includes('1. cuma'), 'sıradaki cuma önizlemesi görünüyor');
+// 1 bildirim → zamanlama etiketi "1. Cuma" olur
+modal.querySelectorAll('#rm-count button').forEach((b) => {
+  if (b.getAttribute('data-c') === '1') b.click();
+});
+ok(modal.querySelector('#rm-mode button[data-m="friday"]').textContent === '1. Cuma',
+  '1 bildirimde etiket: 1. Cuma (' + modal.querySelector('#rm-mode button[data-m="friday"]').textContent + ')');
+ok(!modal.querySelector('#rm-when').textContent.includes('3. cuma'),
+  '1 bildirimde 3. cuma önizlemede yok');
+modal.querySelectorAll('#rm-count button').forEach((b) => {
+  if (b.getAttribute('data-c') === '2') b.click();
+});
+ok(modal.querySelector('#rm-mode button[data-m="friday"]').textContent === '1. ve 3. Cuma',
+  '2 bildirimde etiket geri: 1. ve 3. Cuma');
 // Android köprüsü (uyarımları yakala)
 let bridgedReminder = null;
 let bridgedOverdue = null;
