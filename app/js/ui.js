@@ -947,12 +947,18 @@
 
   /* ---------- hata / şifre modalları ---------- */
 
-  function showError(kind, detail) {
+  function showError(kind, detail, meta, fileName) {
     var title = 'Rapor okunamadı';
     var msg = '';
     if (kind === 'NO_TEXT') {
       title = 'PDF\'de metin bulunamadı';
-      msg = 'Bu dosya metin katmanı içermiyor. Muhtemelen raporu bir görüntü düzenleme aracıyla düzenlediniz ya da ekran görüntüsünden PDF oluşturdunuz. e-Devlet\'ten <b>orijinal PDF\'yi</b> indirip tekrar deneyin.';
+      if (meta && meta.passwordUsed) {
+        msg = 'Şifreyi doğru girdiniz, dosya açıldı fakat metin katmanı bulunamadı. Bu genellikle raporun bir görüntü düzenleme aracıyla düzenlenmesi ya da ekran görüntüsünden PDF oluşturulmasıyla olur. e-Devlet\'ten <b>orijinal PDF\'yi</b> indirip tekrar deneyin.';
+      } else if (meta && meta.encrypted) {
+        msg = 'Dosya şifre korumalı görünüyor fakat açıldığında metin bulunamadı. e-Devlet\'ten indirdiğiniz <b>özgün (düzenlenmemiş) PDF\'yi</b> yüklemeyi deneyin — WhatsApp gibi yerlerden gelen kopyalar metin katmanı içermez.';
+      } else {
+        msg = 'Bu dosya metin katmanı içermiyor. Muhtemelen raporu bir görüntü düzenleme aracıyla düzenlediniz ya da ekran görüntüsünden PDF oluşturdunuz. e-Devlet\'ten <b>orijinal PDF\'yi</b> indirip tekrar deneyin.';
+      }
     } else if (kind === 'PARSE_FAILED') {
       title = 'Rapor biçimi tanınmadı';
       msg = 'Dosyada metin var fakat beklenen TBB Risk Merkezi Raporu tabloları bulunamadı. Raporun tam ve orijinal sürümünü yüklediğinizden emin olun.';
@@ -965,10 +971,27 @@
       title = 'Beklenmedik hata';
       msg = 'Rapor işlenirken bir sorun oluştu. Dosyayı tekrar deneyin.';
     }
+    // Tanılama: şifre/parça bilgisi + dosya adı teknik detaya eklenir.
+    var diag = [];
+    if (meta && (meta.parts || typeof meta.chars === 'number')) {
+      diag.push(
+        'parça=' + meta.parts +
+        ' kullanılan=' + meta.usedPart +
+        ' şifreli=' + (meta.encrypted ? 'evet' : 'hayır') +
+        ' şifreKullanıldı=' + (meta.passwordUsed ? 'evet' : 'hayır') +
+        ' metin=' + meta.chars
+      );
+    }
+    if (fileName) diag.push('dosya=' + fileName);
+    var fullDetail = [detail || '', diag.join('\n')].filter(Boolean).join('\n');
+    var head = fileName
+      ? '<p class="small muted" style="margin:0 0 8px">Dosya: ' + esc(fileName) + '</p>'
+      : '';
     var html =
       '<h3>' + esc(title) + '</h3>' +
+      head +
       '<p class="desc">' + msg + '</p>' +
-      (detail ? '<details style="margin-bottom:8px"><summary class="small muted" style="cursor:pointer">Teknik detay</summary><pre class="json-box" style="margin-top:8px">' + esc(detail) + '</pre></details>' : '') +
+      (fullDetail ? '<details style="margin-bottom:8px"><summary class="small muted" style="cursor:pointer">Teknik detay</summary><pre class="json-box" style="margin-top:8px">' + esc(fullDetail) + '</pre></details>' : '') +
       '<div class="modal-actions">' +
       '<button class="btn btn-ghost" data-close>Kapat</button>' +
       '<button class="btn btn-primary" data-retry>Tekrar Dene</button>' +
@@ -982,9 +1005,10 @@
     return new Promise(function (resolve) {
       var html =
         '<h3>Rapor Şifresi</h3>' +
-        '<p class="desc">PDF şifre korumalı. SMS ile gelen <b>rapor şifrenizi</b> girin.' +
+        '<p class="desc">PDF şifre korumalı. <b>Rapor şifrenizi</b> girin (e-Devlet rapor şifresi / SMS ile gelen şifre).' +
         (incorrect ? '<br><span style="color:var(--red)">Şifre hatalı, tekrar deneyin.</span>' : '') + '</p>' +
-        '<div class="field"><input id="pw-input" type="password" inputmode="text" autocomplete="off" placeholder="Rapor şifresi"></div>' +
+        '<div class="field"><input id="pw-input" type="password" inputmode="text" autocomplete="off" placeholder="Rapor şifresi"' +
+        (incorrect ? ' style="border-color:var(--red)"' : '') + '></div>' +
         '<div class="modal-actions">' +
         '<button class="btn btn-ghost" id="pw-cancel">Vazgeç</button>' +
         '<button class="btn btn-primary" id="pw-ok">Aç</button>' +
@@ -1008,7 +1032,7 @@
       };
       setTimeout(function () {
         var el = m.modal.querySelector('#pw-input');
-        if (el) el.focus();
+        if (el) { el.focus(); if (incorrect && el.select) el.select(); }
       }, 250);
     });
   }

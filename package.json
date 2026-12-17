@@ -4,7 +4,8 @@
   "private": true,
   "description": "e-Devlet TBB Risk Merkezi Raporu borç takip uygulaması (Android + web arayüzü)",
   "scripts": {
-    "test": "node tests/parser.test.mjs && node tests/integration.test.mjs && node tests/ui.smoke.test.mjs",
+    "test": "node tests/parser.test.mjs && node tests/integration.test.mjs && node tests/extract.test.mjs && node tests/ui.smoke.test.mjs",
+    "test:extract": "node tests/extract.test.mjs",
     "test:parser": "node tests/parser.test.mjs",
     "test:integration": "node tests/integration.test.mjs",
     "test:ui": "node tests/ui.smoke.test.mjs",
