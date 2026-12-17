@@ -69,15 +69,22 @@ jobs:
             echo "::warning::İlk derleme denemesi başarısız — 20 sn sonra taze bağımlılıklarla tekrar deneniyor…"
             sleep 20
             if ! build --refresh-dependencies; then
-              echo "::group::Gradle log (son 80 satır)"
-              tail -n 80 "$RUNNER_TEMP/gradle.log"
+              echo "::group::Gradle log (son 120 satır)"
+              tail -n 120 "$RUNNER_TEMP/gradle.log"
               echo "::endgroup::"
-              sed -n '/What went wrong/,/Get more help/p' "$RUNNER_TEMP/gradle.log" | head -n 60 | while IFS= read -r line; do
-                echo "::error::$line"
+              # Kotlin/derleyici hataları
+              grep -E "^e: |error: " "$RUNNER_TEMP/gradle.log" | head -n 12 | while IFS= read -r line; do
+                echo "::error::[derleyici] $line"
               done
-              grep -n -E "^e: |error: |Could not |Caused by:" "$RUNNER_TEMP/gradle.log" | head -n 30 | while IFS= read -r line; do
-                echo "::error::$line"
-              done
+              # Logun sonu ham haliyle (hata satırları What went wrong bölümünün üstündedir);
+              # çok satırlı mesajlar %0A ile birleştirilir.
+              tail -n 48 "$RUNNER_TEMP/gradle.log" | awk '{ l[NR] = $0 } END {
+                for (i = 1; i <= NR; i += 6) {
+                  m = l[i]
+                  for (j = i + 1; j <= i + 6 && j <= NR; j++) m = m "%0A" l[j]
+                  print "::error::[log sonu] " m
+                }
+              }'
               exit 1
             fi
           fi

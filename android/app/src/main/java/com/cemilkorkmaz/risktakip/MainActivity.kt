@@ -136,25 +136,28 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface
         fun openUrl(url: String): Boolean {
+            val uri = try {
+                Uri.parse(url)
+            } catch (e: Exception) {
+                return false
+            }
+            val host = uri.host ?: return false
+            if (uri.scheme != "https") return false
+            if (host != "turkiye.gov.tr" && !host.endsWith(".turkiye.gov.tr")) return false
+            // 1) e-Devlet Kapısı uygulaması yüklü ve bu URL'yi sahipleniyorsa
+            val appIntent = Intent(Intent.ACTION_VIEW, uri)
+            appIntent.setPackage(EDEVLET_PKG)
+            val appOpened = try {
+                startActivity(appIntent)
+                true
+            } catch (e: Exception) {
+                false
+            }
+            if (appOpened) return true
+            // 2) uygulama yoksa / sayfayı alamıyorsa tarayıcıda aç
             return try {
-                val uri = Uri.parse(url)
-                val host = uri.host ?: return false
-                if (uri.scheme != "https" || !(host == "turkiye.gov.tr" || host.endsWith(".turkiye.gov.tr"))) {
-                    return false
-                }
-                // 1) e-Devlet Kapısı uygulaması yüklü ve bu URL'yi sahipleniyorsa
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(EDEVLET_PKG))
-                    true
-                } catch (e: Exception) {
-                    // 2) uygulama yoksa / sayfayı alamıyorsa tarayıcıda aç
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (e2: Exception) {
-                        false
-                    }
-                }
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                true
             } catch (e: Exception) {
                 false
             }
