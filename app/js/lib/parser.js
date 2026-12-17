@@ -81,7 +81,9 @@
     var t = String(text || '').trim();
     if (!t) return true;
     if (/^\d{1,2}$/.test(t)) return true; // sayfa numarasi
-    if (t.length > 80 && /bu rapor|imzalanmıştır|risk merkezi nezdindeki bilgiler/i.test(t)) return true;
+    // e-imza footer'i ("Bu rapor \"E-imza\" ile imzalanmıştır.") her uzunlukta
+    if (/imzalanmıştır/i.test(t)) return true;
+    if (t.length > 80 && /bu rapor|risk merkezi nezdindeki bilgiler/i.test(t)) return true;
     return false;
   }
 
@@ -571,7 +573,7 @@
       if (!pairs.length) {
         // Düz metin satiri = bir sonraki banka başliği (veya ilk bloktan önce)
         var txt = cleanup(line.text);
-        if (txt && txt.length <= 70) pendingBank = txt;
+        if (txt && txt.length <= 70 && !/imzalan/i.test(txt)) pendingBank = txt;
         continue;
       }
 
@@ -624,11 +626,23 @@
   function parseApplicationRow(line) {
     var cells = splitCells(line, 28);
     var dateIdx = -1;
+    var dateText = '';
+    var inlineMember = '';
     for (var i = 0; i < cells.length; i++) {
-      if (isDateCell(cells[i].text)) { dateIdx = i; break; }
+      var ct = String(cells[i].text || '').trim();
+      // Dar kolon aralığında tarih ile üye adı tek hücrede kalabilir:
+      // "12/09/2026 QNB BANK A.Ş."
+      var m = ct.match(/^(\d{1,2}\/\d{1,2}\/\d{4})\s+([\s\S]*)$/);
+      if (m && isDateCell(m[1])) {
+        dateIdx = i; dateText = m[1]; inlineMember = m[2].trim(); break;
+      }
+      if (isDateCell(ct)) {
+        dateIdx = i; dateText = ct; inlineMember = ''; break;
+      }
     }
     if (dateIdx < 0) return null;
     var rest = cells.slice(dateIdx + 1);
+    if (inlineMember) rest = [{ text: inlineMember }].concat(rest);
     if (rest.length < 2) return null;
     var amount = null;
     var last = rest[rest.length - 1];
@@ -638,7 +652,7 @@
     }
     if (rest.length < 1) return null;
     return {
-      date: cells[dateIdx].text.trim(),
+      date: dateText,
       member: rest[0] ? rest[0].text : '',
       channel: rest[1] ? rest[1].text : '',
       type: rest[2] ? rest[2].text : '',

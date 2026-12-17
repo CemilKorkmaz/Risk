@@ -17,6 +17,9 @@ android/*.keystore
 __pycache__/
 *.pyc
 
+# Kişisel rapor dosyaları (TCKN içerir — depoya girmez)
+google_drive/
+
 # Sistem
 .DS_Store
 *.log

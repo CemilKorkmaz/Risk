@@ -38,7 +38,10 @@ tıpkı klasik borç takip uygulamaları gibi.
 - Lütfen raporu **orijinal haliyle** yükleyin. PDF'i bir düzenleme aracıyla
   düzenlemek/ekran görüntüsünden yeniden PDF üretmek metin katmanını siler;
   uygulama bu durumda "metin bulunamadı" uyarısı verir.
-- Şifre korumalı PDF'lerde SMS ile gelen rapor şifresi sorulur.
+- Şifre korumalı PDF'lerde rapor şifresi sorulur; yanlış şifrede tekrar sorar,
+  vazgeçilebilir.
+- e-Devlet'in e-imza ile imzaladığı dosyalar (PKCS7/CMS sarmalı içinde şifresiz +
+  şifreli kopya bulundurur) otomatik olarak açılır — şifre gerekmez.
 
 ## Teknik yapı
 

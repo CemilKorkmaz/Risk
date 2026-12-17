@@ -41,34 +41,33 @@
     }
     UI.busy(true, 'Rapor okunuyor…');
 
-    var passwordState = { asked: false, cancelled: false };
+    var meta = null;
+    var fileName = name;
 
     readFileBuffer(file)
       .then(function (buf) {
         return Extract.extractPages(buf, {
-          onPassword: function (updatePassword, reason) {
-            // reason: 0 ilk istek, 1 yanlış şifre
-            if (passwordState.cancelled) return;
+          onPassword: function (code) {
+            // pdf.js şifre ister: kod 1 = ilk soru, kod 2 = yanlış şifre.
             UI.busy(false);
-            UI.askPassword(reason === 1).then(function (pw) {
+            return UI.askPassword(code === 2).then(function (pw) {
               if (pw === null) {
-                passwordState.cancelled = true;
                 UI.toast('İptal edildi');
-                return;
+                return null;
               }
               UI.busy(true, 'Rapor açılıyor…');
-              updatePassword(pw);
+              return pw;
             });
           }
         });
       })
-      .then(function (pages) {
-        if (passwordState.cancelled) throw { cancelled: true };
+      .then(function (res) {
+        meta = (res && res.meta) || {};
         UI.busy(true, 'Bilgiler çıkarılıyor…');
-        var report = RiskParser.parsePages(pages);
+        var report = RiskParser.parsePages(res.pages);
         if (report && report.error) {
           UI.busy(false);
-          UI.showError(report.error, (report.lines || []).join('\n'));
+          UI.showError(report.error, (report.lines || []).join('\n'), meta, fileName);
           return null;
         }
         report.id = 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
@@ -87,15 +86,13 @@
       .catch(function (err) {
         UI.busy(false);
         if (err && err.cancelled) return;
-        if (passwordState.cancelled) return;
+        if (err && err.message === 'password-cancelled') return;
         if (err && err.name === 'PasswordException') {
           UI.toast('Şifre girilmedi', 'err');
           return;
         }
-        var msg = (err && (err.message || err.toString())) || '';
-        if (/password/i.test(msg)) { UI.toast('Şifre hatalı', 'err'); return; }
         console.error('import error', err);
-        UI.showError('UNKNOWN', msg);
+        UI.showError('UNKNOWN', (err && err.message) || '', meta, fileName);
       });
   }
 
