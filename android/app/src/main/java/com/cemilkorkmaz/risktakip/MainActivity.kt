@@ -180,20 +180,21 @@ class MainActivity : Activity() {
             return try {
                 val o = JSONObject(json)
                 val count = o.optInt("count", 0)
-                // Eskisini iptal et (günler değişmiş olabilir)
-                val old = Reminder.load(this@MainActivity)
-                if (old != null) Reminder.cancelAll(this@MainActivity, old.days)
                 if (count < 1) {
+                    Reminder.cancelMonthly(this@MainActivity)
                     Reminder.clear(this@MainActivity)
                     return "kapali"
                 }
-                val arr = o.optJSONArray("days") ?: return "hata"
-                val days = (0 until arr.length()).mapNotNull { i ->
-                    val d = arr.optInt(i, -1)
+                val mode = if (o.optString("mode") == "custom") "custom" else "friday"
+                val arr = o.optJSONArray("days")
+                val days = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val d = arr!!.optInt(i, -1)
                     if (d in 1..31) d else null
                 }
-                if (days.isEmpty()) return "hata"
+                if (mode == "custom" && days.isEmpty()) return "hata"
                 val out = JSONObject()
+                out.put("mode", mode)
+                out.put("count", count)
                 out.put("days", JSONArray(days))
                 out.put("time", o.optString("time", "09:00"))
                 Reminder.save(this@MainActivity, out.toString())
