@@ -22,6 +22,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val FILE_CHOOSER_REQ = 4107
+        private const val EDEVLET_PKG = "tr.gov.turkiye.edevlet.kapisi"
     }
 
     private lateinit var webView: WebView
@@ -125,6 +126,37 @@ class MainActivity : Activity() {
                 if (f.exists()) f.readText(Charsets.UTF_8) else ""
             } catch (e: Exception) {
                 ""
+            }
+        }
+
+        /**
+         * Harici turkiye.gov.tr bağlantısını açar.
+         * Önce e-Devlet Kapısı uygulaması sayfayı alabiliyorsa onda açar,
+         * değilse tarayıcıya düşer. Yalnızca https://*.turkiye.gov.tr kabul edilir.
+         */
+        @JavascriptInterface
+        fun openUrl(url: String): Boolean {
+            return try {
+                val uri = Uri.parse(url)
+                val host = uri.host ?: return false
+                if (uri.scheme != "https" || !(host == "turkiye.gov.tr" || host.endsWith(".turkiye.gov.tr"))) {
+                    return false
+                }
+                // 1) e-Devlet Kapısı uygulaması yüklü ve bu URL'yi sahipleniyorsa
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(EDEVLET_PKG))
+                    true
+                } catch (e: Exception) {
+                    // 2) uygulama yoksa / sayfayı alamıyorsa tarayıcıda aç
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (e2: Exception) {
+                        false
+                    }
+                }
+            } catch (e: Exception) {
+                false
             }
         }
     }

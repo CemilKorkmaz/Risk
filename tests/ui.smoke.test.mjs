@@ -50,6 +50,7 @@ function loadScript(rel) {
 loadScript('js/lib/format.js');
 loadScript('js/lib/parser.js');
 loadScript('js/lib/diff.js');
+loadScript('js/lib/quota.js');
 loadScript('js/lib/store.js');
 loadScript('js/lib/sample.js');
 loadScript('js/ui.js');
@@ -66,6 +67,8 @@ ok(doc.getElementById('view-dashboard').classList.contains('active'), 'panel sek
 // Boş durum görünümü
 ok(doc.getElementById('dash-import'), 'boş durum içe aktarma düğmesi');
 ok(doc.getElementById('dash-demo'), 'örnek veri düğmesi');
+ok(doc.getElementById('dash-gov'), 'boş durumda Rapor Al butonu');
+ok(doc.getElementById('view-dashboard').querySelectorAll('.quota-cell').length === 3, 'boş durumda kontenjan hücreleri');
 
 // Örnek veriyi yükle
 window.__sampleState = window.Sample.build();
@@ -78,6 +81,33 @@ ok(dash.textContent.includes('238.596'), 'panel toplam borç: ' + dash.textConte
 ok(dash.textContent.includes('47.843'), 'ziraat borcu panelde');
 ok(dash.querySelector('.chart-wrap svg'), 'grafik çizildi');
 ok(dash.textContent.includes('Değişen'), 'değişen kartlar bölümü');
+
+// Kontenjan sayacı
+ok(dash.textContent.includes('Kontenjan'), 'kontenjan kartı görünüyor');
+const qcells = dash.querySelectorAll('.quota-cell');
+ok(qcells.length === 3, '3 kontenjan hücresi: ' + qcells.length);
+ok(dash.textContent.includes('Bu Yıl') && dash.textContent.includes('Bu Ay'), 'ay/yıl etiketleri');
+ok(qcells[2].querySelector('.quota-num').textContent === '24',
+  'örnek veri sayılmıyor (yıl 24 kalan): ' + qcells[2].textContent);
+ok(dash.textContent.includes('Günde 1, ayda 4, yılda 24'), 'kota açıklaması');
+ok(doc.getElementById('dash-gov'), 'panelde Rapor Al butonu');
+
+// openGov — web yolu (Android köprüsü yok)
+let openedUrl = null;
+window.open = (u) => { openedUrl = u; return {}; };
+doc.getElementById('dash-gov').click();
+ok(openedUrl && openedUrl.includes('turkiye.gov.tr/turkiye-bankalar-birligi-risk-merkezi-raporu-basvurusu'),
+  'web: e-Devlet adresi açıldı: ' + openedUrl);
+
+// openGov — Android köprüsü yolu
+openedUrl = null;
+let bridgedUrl = null;
+window.AndroidBridge = { openUrl: (u) => { bridgedUrl = u; return true; } };
+window.open = () => { openedUrl = 'window.open CAGRILMAMALI'; return {}; };
+doc.getElementById('dash-gov').click();
+ok(bridgedUrl && bridgedUrl.includes('turkiye.gov.tr'), 'android: köprü çağrıldı: ' + bridgedUrl);
+ok(openedUrl === null, 'köprü varken window.open çağrılmadı');
+delete window.AndroidBridge;
 
 // Sekmeler
 for (const tab of ['cards', 'report', 'history', 'dashboard']) {
@@ -166,6 +196,7 @@ doc.getElementById('fab').click();
 await new Promise((r) => setTimeout(r, 30));
 modal = doc.querySelector('.modal');
 ok(modal && modal.textContent.includes('PDF'), 'FAB menüsü');
+ok(modal && modal.textContent.includes('e-Devlet'), 'FAB menüsünde Rapor Al girişi');
 window.UI.closeTopModal();
 
 ok(errors.length === 0, 'JS hatası yok: ' + errors.join(' | '));

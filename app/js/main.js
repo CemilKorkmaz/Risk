@@ -126,8 +126,21 @@
 
   /* ---------- eylemler ---------- */
 
+  /** e-Devlet TBB Risk Merkezi Raporu başvuru sayfası */
+  var GOV_URL = 'https://www.turkiye.gov.tr/turkiye-bankalar-birligi-risk-merkezi-raporu-basvurusu';
+
   var actions = {
     pickPdf: pickPdf,
+
+    /** e-Devlet rapor başvuru sayfasını açar (uygulama varsa uygulamada). */
+    openGov: function () {
+      if (window.AndroidBridge && typeof window.AndroidBridge.openUrl === 'function') {
+        if (window.AndroidBridge.openUrl(GOV_URL)) return;
+      }
+      var w = null;
+      try { w = window.open(GOV_URL, '_blank'); } catch (e) { w = null; }
+      if (!w) UI.toast('Sayfa açılamadı — turkiye.gov.tr', 'err');
+    },
 
     loadDemo: function () {
       state = Sample.build();
