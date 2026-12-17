@@ -552,6 +552,7 @@
 
   function parseDetail(lines, marked, from, to, report) {
     var pendingBank = '';
+    var lastBank = '';
     var cur = null;
 
     function push() {
@@ -583,7 +584,11 @@
       }
       if (starts) {
         push();
-        cur = { bank: pendingBank, extra: {}, debt: null, limit: null, overdue: null, installment: null };
+        // Sayfa geçişinde banka başlığı düşmüşse (ör. kayıt sayfa 2'de
+        // başlıyorsa) önceki kaydın bankasından devral.
+        var bank = pendingBank || lastBank || '';
+        cur = { bank: bank, extra: {}, debt: null, limit: null, overdue: null, installment: null };
+        if (bank) lastBank = bank;
         pendingBank = '';
       }
       if (!cur) {

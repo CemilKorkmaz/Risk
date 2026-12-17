@@ -142,6 +142,30 @@
       if (!w) UI.toast('Sayfa açılamadı — turkiye.gov.tr', 'err');
     },
 
+    /** Rapor hatırlatıcısı: ayarları kaydeder ve Android'e planlatır. */
+    saveReminder: function (cfg) {
+      // Kaynak Store hafızası (dışarıdan state değiştirilmiş olabilir)
+      var cur = Store.get() || state;
+      cur.settings = cur.settings || {};
+      cur.settings.reminder = cfg;
+      state = cur;
+      window.__state = state;
+      Store.saveNow(cur);
+      var msg = cfg.count > 0
+        ? 'Hatırlatıcı kaydedildi: ' + cfg.days.join('. ve ') + '. günler · ' + cfg.time
+        : 'Hatırlatıcı kapatıldı';
+      if (window.AndroidBridge && typeof window.AndroidBridge.setReminder === 'function') {
+        try {
+          var res = window.AndroidBridge.setReminder(JSON.stringify(cfg));
+          if (res === 'izin') msg = 'Kaydedildi — bildirimler için izin verin';
+        } catch (e) { /* yoksay */ }
+      } else {
+        msg += ' (bildirimler telefonda çalışır)';
+      }
+      UI.toast(msg, 'ok');
+      UI.render();
+    },
+
     loadDemo: function () {
       state = Sample.build();
       Store.saveNow(state);
@@ -226,6 +250,17 @@
       window.__state = state;
       UI.init(state, actions);
       window.__onBack = backHandler;
+      refreshReminder();
     });
   });
+
+  /** Açılışta hatırlatıcıyı Android tarafında yeniden planla (alarm tazeleme). */
+  function refreshReminder() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.setReminder === 'function') {
+        var r = (state.settings && state.settings.reminder) || { count: 0, days: [], time: '09:00' };
+        window.AndroidBridge.setReminder(JSON.stringify(r));
+      }
+    } catch (e) { /* yoksay */ }
+  }
 })();

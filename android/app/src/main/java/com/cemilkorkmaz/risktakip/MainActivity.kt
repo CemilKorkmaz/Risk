@@ -3,7 +3,9 @@ package com.cemilkorkmaz.risktakip
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -11,6 +13,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -22,6 +27,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val FILE_CHOOSER_REQ = 4107
+        private const val NOTIF_PERM_REQ = 4108
         private const val EDEVLET_PKG = "tr.gov.turkiye.edevlet.kapisi"
     }
 
@@ -162,6 +168,70 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 false
             }
+        }
+
+        /**
+         * Rapor hatırlatıcısını kaydeder/planlar.
+         * Girdi: {count: 0|1|2, days: [7,17], time: "09:00"}
+         * Dönen: "ok" | "izin" (Android 13+ bildirim izni istendi) | "kapali" | "hata"
+         */
+        @JavascriptInterface
+        fun setReminder(json: String): String {
+            return try {
+                val o = JSONObject(json)
+                val count = o.optInt("count", 0)
+                // Eskisini iptal et (günler değişmiş olabilir)
+                val old = Reminder.load(this@MainActivity)
+                if (old != null) Reminder.cancelAll(this@MainActivity, old.days)
+                if (count < 1) {
+                    Reminder.clear(this@MainActivity)
+                    return "kapali"
+                }
+                val arr = o.optJSONArray("days") ?: return "hata"
+                val days = (0 until arr.length()).mapNotNull { i ->
+                    val d = arr.optInt(i, -1)
+                    if (d in 1..31) d else null
+                }
+                if (days.isEmpty()) return "hata"
+                val out = JSONObject()
+                out.put("days", JSONArray(days))
+                out.put("time", o.optString("time", "09:00"))
+                Reminder.save(this@MainActivity, out.toString())
+                Reminder.scheduleAll(this@MainActivity)
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    runOnUiThread {
+                        requestPermissions(
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            NOTIF_PERM_REQ
+                        )
+                    }
+                    return "izin"
+                }
+                "ok"
+            } catch (e: Exception) {
+                "hata"
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIF_PERM_REQ) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            Toast.makeText(
+                this,
+                if (granted) "Bildirimler açıldı ✓" else "Bildirim izni verilmedi",
+                Toast.LENGTH_SHORT
+            ).show()
+            if (granted) Reminder.scheduleAll(this)
         }
     }
 

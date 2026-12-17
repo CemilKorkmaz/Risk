@@ -847,8 +847,9 @@
       menuItem('importjson', '📥', 'Veriyi içe aktar', 'Yedek JSON dosyası veya yapıştırma') +
       menuItem('demo', '🧪', 'Örnek veriyi yükle', 'Mevcut verilerin üzerine yazar') +
       '<hr style="border:0;border-top:1px solid var(--line);margin:8px 4px">' +
+      menuItem('reminder', '⏰', 'Rapor hatırlatıcısı', reminderSummary()) +
       menuItem('wipe', '🗑', 'Tüm verileri sil', 'Raporlar ve manuel kartlar', true) +
-      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.0') +
+      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.3') +
       '</div>';
 
     var m = openModal(html);
@@ -878,7 +879,99 @@
     } else if (act === 'wipe') {
       confirmDialog('Tüm veriler silinsin mi?', 'Tüm raporlarınız ve manuel kartlarınız kalıcı olarak silinecek. Önce yedek almanız önerilir.', 'Hepsini Sil', true)
         .then(function (yes) { if (yes) actions.clearAll(); });
-    } else if (act === 'about') openAbout();
+    } else if (act === 'reminder') openReminder();
+    else if (act === 'about') openAbout();
+  }
+
+  /** Ayarlar menüsünde hatırlatıcı özeti: "Kapalı" ya da "7 ve 17 · 09:00" */
+  function reminderSummary() {
+    var st = S.get();
+    var r = (st.settings && st.settings.reminder) || null;
+    if (!r || !r.count) return 'Kapalı — ayda bir kaç kez hatırlat';
+    var days = (r.days || []).slice(0, r.count).join(' ve ');
+    return days + ' · ' + (r.time || '09:00');
+  }
+
+  /**
+   * Rapor hatırlatıcısı: ayda 1 veya 2 bildirim, gün + saat seçimi.
+   * Kayıt → state.settings.reminder + Android köprüsü (AlarmManager).
+   */
+  function openReminder() {
+    var st = S.get();
+    var r = (st.settings && st.settings.reminder) || {};
+    var sel = r.count === 1 || r.count === 2 ? r.count : 0;
+    var dayVals = (Array.isArray(r.days) && r.days.length ? r.days.slice() : [7, 17]).slice(0, 2);
+    while (dayVals.length < 2) dayVals.push(sel === 1 ? 7 : 17);
+    var time = r.time || '09:00';
+
+    var html =
+      '<h3>Rapor Hatırlatıcısı</h3>' +
+      '<p class="desc">Rapor hakkınızı hatırlayan bildirimler gelir — örn. ayın <b>7</b>\'si ve <b>17</b>\'sinde ' +
+      '<b>09:00</b>\'da «Risk raporunuzu çıkarınız».</p>' +
+      '<div class="field"><label>Bildirim sayısı</label>' +
+      '<div class="seg" id="rm-count">' +
+      '<button data-c="0" class="' + (sel === 0 ? 'active' : '') + '">Kapalı</button>' +
+      '<button data-c="1" class="' + (sel === 1 ? 'active' : '') + '">1 bildirim</button>' +
+      '<button data-c="2" class="' + (sel === 2 ? 'active' : '') + '">2 bildirim</button>' +
+      '</div></div>' +
+      '<div id="rm-body"' + (sel ? '' : ' style="display:none"') + '>' +
+      '<div class="field"><label>Ayın hangi gün(leri)</label><div class="rm-days" id="rm-days"></div></div>' +
+      '<div class="field"><label>Saat</label><input type="time" id="rm-time" value="' + esc(time) + '">' +
+      '<div class="hint">Bildirimler en az bir gün önce planlanır; cihaz yeniden başlatıldığında otomatik kurulur.</div></div>' +
+      '</div>' +
+      '<div class="modal-actions">' +
+      '<button class="btn btn-ghost" id="rm-cancel">Vazgeç</button>' +
+      '<button class="btn btn-primary" id="rm-save">Kaydet</button>' +
+      '</div>';
+
+    var m = openModal(html, { dismissable: false });
+
+    function renderDays() {
+      var box = m.modal.querySelector('#rm-days');
+      var n = sel || 0;
+      var html2 = '';
+      for (var i = 0; i < n; i++) {
+        html2 +=
+          '<label class="rm-day-item">Ayın ' +
+          '<input type="number" class="rm-day" min="1" max="31" value="' + esc(String(dayVals[i] || '')) + '">' +
+          ' günü</label>';
+      }
+      box.innerHTML = html2;
+    }
+    renderDays();
+
+    m.modal.querySelectorAll('#rm-count button').forEach(function (b) {
+      b.onclick = function () {
+        sel = parseInt(b.getAttribute('data-c'), 10) || 0;
+        m.modal.querySelectorAll('#rm-count button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        var body = m.modal.querySelector('#rm-body');
+        body.style.display = sel ? '' : 'none';
+        if (sel) renderDays();
+      };
+    });
+
+    m.modal.querySelector('#rm-cancel').onclick = function () { closeModal(m); };
+    m.modal.querySelector('#rm-save').onclick = function () {
+      var days = [];
+      if (sel) {
+        var inputs = m.modal.querySelectorAll('.rm-day');
+        if (inputs.length !== sel) { toast('Gün seçin', 'err'); return; }
+        for (var i = 0; i < inputs.length; i++) {
+          var v = parseInt(inputs[i].value, 10);
+          if (!(v >= 1 && v <= 31)) { toast('Gün 1 ile 31 arasında olmalı', 'err'); return; }
+          if (days.indexOf(v) >= 0) { toast('Günler farklı olmalı', 'err'); return; }
+          days.push(v);
+        }
+      } else {
+        // Kapalıyken mevcut günler saklanır (sonra açmak kolay olsun)
+        days = dayVals.filter(function (d) { return d >= 1 && d <= 31; }).slice(0, 2);
+      }
+      var tv = m.modal.querySelector('#rm-time').value || '09:00';
+      if (!/^\d{1,2}:\d{2}$/.test(tv)) { toast('Geçerli bir saat seçin', 'err'); return; }
+      closeModal(m);
+      actions.saveReminder({ count: sel, days: days, time: tv });
+    };
   }
 
   function openExport() {
