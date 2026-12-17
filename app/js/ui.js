@@ -217,7 +217,6 @@
         '<h3>Raporunuzu yükleyin</h3>' +
         '<p>e-Devlet\'ten indirdiğiniz <b>TBB Risk Merkezi Raporu</b> PDF\'ini yükleyin; kartlarınız, limitleriniz ve borçlarınız burada listelensin, her yeni raporla artış/azalışları takip edin.</p>' +
         '<button class="btn btn-primary" id="dash-import">PDF\'den Rapor Yükle</button>' +
-        '<button class="btn btn-ghost" id="dash-demo" style="max-width:300px;margin:10px auto 0;display:flex;">Örnek veriyle incele</button>' +
         '</div>' +
         quotaHtml() +
         '<div class="card card-tight">' +
@@ -228,8 +227,6 @@
         '</div>';
       var bi = document.getElementById('dash-import');
       if (bi) bi.onclick = function () { actions.pickPdf(); };
-      var bd = document.getElementById('dash-demo');
-      if (bd) bd.onclick = function () { actions.loadDemo(); };
       var bg0 = document.getElementById('dash-gov');
       if (bg0) bg0.onclick = function () { actions.openGov(); };
       return;
@@ -413,10 +410,15 @@
     var st = S.get();
     var list = reportsSorted();
 
+    // Manuel sekmesi yoksa (elle eklenen kart yoksa) rapor segmentine dön
+    if (cardsSeg === 'manual' && !st.manual.length) cardsSeg = 'report';
+
     var html =
       '<div class="seg">' +
       '<button data-seg="report" class="' + (cardsSeg === 'report' ? 'active' : '') + '">Rapor Kartları' + (list.length ? ' (' + list[0].credits.length + ')' : '') + '</button>' +
-      '<button data-seg="manual" class="' + (cardsSeg === 'manual' ? 'active' : '') + '">Manuel (' + st.manual.length + ')</button>' +
+      (st.manual.length
+        ? '<button data-seg="manual" class="' + (cardsSeg === 'manual' ? 'active' : '') + '">Manuel (' + st.manual.length + ')</button>'
+        : '') +
       '</div>';
 
     if (cardsSeg === 'report') {
@@ -455,8 +457,7 @@
     } else {
       if (!st.manual.length) {
         html += '<div class="card empty"><h3>Manuel kart yok</h3>' +
-          '<p>Raporda görünmeyen bir kartınız var mı? Kendiniz ekleyin; limitini ve borcunu dilediğiniz zaman güncelleyin.</p>' +
-          '<button class="btn btn-primary" id="manual-add">Kart Ekle</button></div>';
+          '<p>Eklediğiniz manuel kartlar burada listelenir.</p></div>';
       } else {
         var mt2 = manualTotals();
         html += '<div class="total-strip">' +
@@ -478,7 +479,6 @@
             '<div class="credit-meta"><span>' + esc(m.note || '') + '</span><span>Düzenle ›</span></div>' +
             '</div>';
         });
-        html += '<button class="btn btn-primary btn-block" id="manual-add">+ Kart Ekle</button>';
       }
     }
 
@@ -495,8 +495,6 @@
     });
     var ci = document.getElementById('cards-import');
     if (ci) ci.onclick = function () { actions.pickPdf(); };
-    var ma = document.getElementById('manual-add');
-    if (ma) ma.onclick = function () { openManualForm(null); };
   }
 
   function creditCardHtml(c, change, report) {
@@ -547,7 +545,7 @@
       '<select id="report-select">' +
       list.map(function (x, i) {
         return '<option value="' + i + '"' + (i === selectedReportIndex ? ' selected' : '') + '>' +
-          esc(F.dateTR(x.reportDate)) + ' raporu' + (x.source === 'demo' ? ' (örnek)' : '') + (i === 0 ? ' — güncel' : '') + '</option>';
+          esc(F.dateTR(x.reportDate)) + ' raporu' + (i === 0 ? ' — güncel' : '') + '</option>';
       }).join('') +
       '</select></div>';
 
@@ -678,7 +676,7 @@
         '<div class="history-item" data-idx="' + i + '">' +
         '<div class="history-dot">' + esc(shortDate(r.reportDate)) + '</div>' +
         '<div class="history-main">' +
-        '<div class="history-date">' + esc(F.dateTR(r.reportDate)) + (r.source === 'demo' ? ' <span class="badge">örnek</span>' : '') + '</div>' +
+        '<div class="history-date">' + esc(F.dateTR(r.reportDate)) + '</div>' +
         '<div class="history-sub">' + totals.count + ' kart ・ limit ' + esc(money(totals.limit, { symbol: false })) + ' ・ ' + esc(F.dateTimeLocal(r.importedAt)) + '</div>' +
         '</div>' +
         '<div class="history-end">' +
@@ -774,20 +772,20 @@
 
   /* ---------- manuel kart formu ---------- */
 
+  /** Yalnızca mevcut manuel kartları düzenler/siler (yeni ekleme yok). */
   function openManualForm(id) {
     var st = S.get();
     var item = null;
     if (id) {
       st.manual.forEach(function (m) { if (m.id === id) item = m; });
     }
-    var isNew = !item;
-    item = item || { name: '', type: 'Kredi Kartı', limit: '', debt: '', overdue: 0, note: '' };
+    if (!item) return; // ekleme seçeneği kaldırıldı
 
     var types = ['Kredi Kartı', 'Kredili Mevduat Hesabı', 'İhtiyaç Kredisi', 'Konut Kredisi', 'Taşıt Kredisi', 'Ticari Kredi', 'Diğer'];
 
     var html =
-      '<h3>' + (isNew ? 'Kart Ekle' : 'Kartı Düzenle') + '</h3>' +
-      '<p class="desc">Risk raporunda görünmeyen kart/kredilerinizi elle ekleyin; toplamlara dahil edilirler.</p>' +
+      '<h3>Kartı Düzenle</h3>' +
+      '<p class="desc">Manuel kartınızın limitini, borcunu ve notunu güncelleyin.</p>' +
       '<div class="field"><label>Kart / Banka Adı *</label><input id="mf-name" maxlength="60" placeholder="Örn: Garanti BBVA" value="' + esc(item.name || '') + '"></div>' +
       '<div class="field-row">' +
       '<div class="field"><label>Tür</label><select id="mf-type">' +
@@ -801,7 +799,7 @@
       '</div>' +
       '<div class="field"><label>Not</label><input id="mf-note" maxlength="90" placeholder="İsteğe bağlı" value="' + esc(item.note || '') + '"></div>' +
       '<div class="modal-actions">' +
-      (isNew ? '' : '<button class="btn btn-danger" id="mf-del">Sil</button>') +
+      '<button class="btn btn-danger" id="mf-del">Sil</button>' +
       '<button class="btn btn-ghost" id="mf-cancel">Vazgeç</button>' +
       '<button class="btn btn-primary" id="mf-save">Kaydet</button>' +
       '</div>';
@@ -820,8 +818,7 @@
         note: m.modal.querySelector('#mf-note').value.trim()
       };
       closeModal(m);
-      if (isNew) actions.addManual(data);
-      else actions.updateManual(id, data);
+      actions.updateManual(id, data);
     };
     var del = m.modal.querySelector('#mf-del');
     if (del) {
@@ -841,15 +838,13 @@
       '<h3>Ayarlar</h3>' +
       '<div class="menu-list">' +
       menuItem('import', '📥', 'PDF\'den rapor yükle', 'e-Devlet risk raporu (.pdf)') +
-      menuItem('manual', '➕', 'Manuel kart ekle', 'Raporda görünmeyen kartlar') +
       '<hr style="border:0;border-top:1px solid var(--line);margin:8px 4px">' +
       menuItem('export', '📤', 'Veriyi dışa aktar', st.reports.length + ' rapor, ' + st.manual.length + ' manuel kart') +
       menuItem('importjson', '📥', 'Veriyi içe aktar', 'Yedek JSON dosyası veya yapıştırma') +
-      menuItem('demo', '🧪', 'Örnek veriyi yükle', 'Mevcut verilerin üzerine yazar') +
       '<hr style="border:0;border-top:1px solid var(--line);margin:8px 4px">' +
       menuItem('reminder', '⏰', 'Rapor hatırlatıcısı', reminderSummary()) +
       menuItem('wipe', '🗑', 'Tüm verileri sil', 'Raporlar ve manuel kartlar', true) +
-      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.3') +
+      menuItem('about', 'ℹ️', 'Hakkında', 'Sürüm 1.0.4') +
       '</div>';
 
     var m = openModal(html);
@@ -870,43 +865,61 @@
 
   function handleMenu(act) {
     if (act === 'import') actions.pickPdf();
-    else if (act === 'manual') openManualForm(null);
     else if (act === 'export') openExport();
     else if (act === 'importjson') openImportJson();
-    else if (act === 'demo') {
-      confirmDialog('Örnek veri yüklensin mi?', 'Mevcut tüm veriler silinip örnek raporla değiştirilecek.', 'Yükle', true)
-        .then(function (yes) { if (yes) actions.loadDemo(); });
-    } else if (act === 'wipe') {
+    else if (act === 'wipe') {
       confirmDialog('Tüm veriler silinsin mi?', 'Tüm raporlarınız ve manuel kartlarınız kalıcı olarak silinecek. Önce yedek almanız önerilir.', 'Hepsini Sil', true)
         .then(function (yes) { if (yes) actions.clearAll(); });
     } else if (act === 'reminder') openReminder();
     else if (act === 'about') openAbout();
   }
 
-  /** Ayarlar menüsünde hatırlatıcı özeti: "Kapalı" ya da "7 ve 17 · 09:00" */
+  /** Ayarlar menüsünde hatırlatıcı özeti: "Kapalı" ya da "1. ve 3. Cuma · 09:00" */
   function reminderSummary() {
     var st = S.get();
     var r = (st.settings && st.settings.reminder) || null;
     if (!r || !r.count) return 'Kapalı — ayda bir kaç kez hatırlat';
+    var t = r.time || '09:00';
+    if (r.mode !== 'custom') {
+      return (r.count === 1 ? '1. Cuma' : '1. ve 3. Cuma') + ' · ' + t;
+    }
     var days = (r.days || []).slice(0, r.count).join(' ve ');
-    return days + ' · ' + (r.time || '09:00');
+    return days + ' · ' + t;
+  }
+
+  /** Ayın n. cumasının (1 → 1-7, 3 → 15-21) gelecek tarihini bulur. */
+  function nextNthFriday(week) {
+    var now = new Date();
+    for (var off = 0; off < 4; off++) {
+      var base = new Date(now.getFullYear(), now.getMonth() + off, 1);
+      var first = new Date(base.getFullYear(), base.getMonth(), 1 + ((5 - base.getDay() + 7) % 7));
+      var target = new Date(first.getFullYear(), first.getMonth(), first.getDate() + (week - 1) * 14);
+      if (target.getTime() > now.getTime()) return target;
+    }
+    return null;
+  }
+
+  function friLabel(d) {
+    return d ? d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() : '';
   }
 
   /**
-   * Rapor hatırlatıcısı: ayda 1 veya 2 bildirim, gün + saat seçimi.
+   * Rapor hatırlatıcısı: ayda 1 veya 2 bildirim.
+   * Zamanlama: varsayılan ayın 1. ve 3. haftasının cuması; istenirse özel gün(ler).
    * Kayıt → state.settings.reminder + Android köprüsü (AlarmManager).
    */
   function openReminder() {
     var st = S.get();
     var r = (st.settings && st.settings.reminder) || {};
-    var sel = r.count === 1 || r.count === 2 ? r.count : 0;
+    var sel = r.count === 0 ? 0 : (r.count === 1 || r.count === 2 ? r.count : 2);
+    var mode = r.mode === 'custom' ? 'custom' : 'friday';
     var dayVals = (Array.isArray(r.days) && r.days.length ? r.days.slice() : [7, 17]).slice(0, 2);
-    while (dayVals.length < 2) dayVals.push(sel === 1 ? 7 : 17);
+    while (dayVals.length < 2) dayVals.push(7);
     var time = r.time || '09:00';
 
     var html =
       '<h3>Rapor Hatırlatıcısı</h3>' +
-      '<p class="desc">Rapor hakkınızı hatırlayan bildirimler gelir — örn. ayın <b>7</b>\'si ve <b>17</b>\'sinde ' +
+      '<p class="desc">Rapor hakkınızı hatırlayan bildirimler gelir — varsayılan her ayın <b>1. ve 3. haftasının cuması</b> ' +
       '<b>09:00</b>\'da «Risk raporunuzu çıkarınız».</p>' +
       '<div class="field"><label>Bildirim sayısı</label>' +
       '<div class="seg" id="rm-count">' +
@@ -915,7 +928,12 @@
       '<button data-c="2" class="' + (sel === 2 ? 'active' : '') + '">2 bildirim</button>' +
       '</div></div>' +
       '<div id="rm-body"' + (sel ? '' : ' style="display:none"') + '>' +
-      '<div class="field"><label>Ayın hangi gün(leri)</label><div class="rm-days" id="rm-days"></div></div>' +
+      '<div class="field"><label>Zamanlama</label>' +
+      '<div class="seg" id="rm-mode">' +
+      '<button data-m="friday" class="' + (mode === 'friday' ? 'active' : '') + '">1. ve 3. Cuma</button>' +
+      '<button data-m="custom" class="' + (mode === 'custom' ? 'active' : '') + '">Özel gün</button>' +
+      '</div></div>' +
+      '<div class="field"><label id="rm-when-label">Sıradaki bildirimler</label><div id="rm-when"></div></div>' +
       '<div class="field"><label>Saat</label><input type="time" id="rm-time" value="' + esc(time) + '">' +
       '<div class="hint">Bildirimler en az bir gün önce planlanır; cihaz yeniden başlatıldığında otomatik kurulur.</div></div>' +
       '</div>' +
@@ -926,19 +944,36 @@
 
     var m = openModal(html, { dismissable: false });
 
-    function renderDays() {
-      var box = m.modal.querySelector('#rm-days');
-      var n = sel || 0;
-      var html2 = '';
-      for (var i = 0; i < n; i++) {
-        html2 +=
-          '<label class="rm-day-item">Ayın ' +
-          '<input type="number" class="rm-day" min="1" max="31" value="' + esc(String(dayVals[i] || '')) + '">' +
-          ' günü</label>';
+    function renderWhen() {
+      var box = m.modal.querySelector('#rm-when');
+      var label = m.modal.querySelector('#rm-when-label');
+      if (!box) return;
+      if (mode === 'friday') {
+        label.textContent = 'Sıradaki bildirimler';
+        var parts = [];
+        var f1 = nextNthFriday(1);
+        if (f1) parts.push(friLabel(f1) + ' (1. cuma)');
+        if (sel >= 2) {
+          var f3 = nextNthFriday(3);
+          if (f3) parts.push(friLabel(f3) + ' (3. cuma)');
+        }
+        box.innerHTML = '<div class="hint" style="margin:0">Her ayın 1. ve 3. haftasının cuması — sıradaki: <b>' +
+          esc(parts.join(' ve ')) + '</b></div>';
+      } else {
+        label.textContent = 'Ayın hangi gün(leri)';
+        var html2 = '<div class="rm-days">';
+        var n = sel || 0;
+        for (var i = 0; i < n; i++) {
+          html2 +=
+            '<label class="rm-day-item">Ayın ' +
+            '<input type="number" class="rm-day" min="1" max="31" value="' + esc(String(dayVals[i] || '')) + '">' +
+            ' günü</label>';
+        }
+        html2 += '</div>';
+        box.innerHTML = html2;
       }
-      box.innerHTML = html2;
     }
-    renderDays();
+    renderWhen();
 
     m.modal.querySelectorAll('#rm-count button').forEach(function (b) {
       b.onclick = function () {
@@ -947,30 +982,37 @@
         b.classList.add('active');
         var body = m.modal.querySelector('#rm-body');
         body.style.display = sel ? '' : 'none';
-        if (sel) renderDays();
+        if (sel) renderWhen();
+      };
+    });
+
+    m.modal.querySelectorAll('#rm-mode button').forEach(function (b) {
+      b.onclick = function () {
+        mode = b.getAttribute('data-m') === 'custom' ? 'custom' : 'friday';
+        m.modal.querySelectorAll('#rm-mode button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        renderWhen();
       };
     });
 
     m.modal.querySelector('#rm-cancel').onclick = function () { closeModal(m); };
     m.modal.querySelector('#rm-save').onclick = function () {
-      var days = [];
-      if (sel) {
+      var days = dayVals.filter(function (d) { return d >= 1 && d <= 31; }).slice(0, 2);
+      if (mode === 'custom' && sel) {
         var inputs = m.modal.querySelectorAll('.rm-day');
         if (inputs.length !== sel) { toast('Gün seçin', 'err'); return; }
+        days = [];
         for (var i = 0; i < inputs.length; i++) {
           var v = parseInt(inputs[i].value, 10);
           if (!(v >= 1 && v <= 31)) { toast('Gün 1 ile 31 arasında olmalı', 'err'); return; }
           if (days.indexOf(v) >= 0) { toast('Günler farklı olmalı', 'err'); return; }
           days.push(v);
         }
-      } else {
-        // Kapalıyken mevcut günler saklanır (sonra açmak kolay olsun)
-        days = dayVals.filter(function (d) { return d >= 1 && d <= 31; }).slice(0, 2);
       }
       var tv = m.modal.querySelector('#rm-time').value || '09:00';
       if (!/^\d{1,2}:\d{2}$/.test(tv)) { toast('Geçerli bir saat seçin', 'err'); return; }
       closeModal(m);
-      actions.saveReminder({ count: sel, days: days, time: tv });
+      actions.saveReminder({ count: sel, mode: mode, days: days, time: tv });
     };
   }
 
@@ -1061,7 +1103,7 @@
       '<p class="desc">e-Devlet üzerinden aldığınız <b>TBB Risk Merkezi Raporu</b> PDF\'lerini yükleyip kartlarınızı, limitlerinizi ve borçlarınızı takip eder. Her yeni raporda önceki rapora göre artış/azalışları gösterir.</p>' +
       '<div class="notice info" style="margin-bottom:10px">🔒 Tüm veriler yalnızca cihazınızda saklanır; hiçbir sunucuya gönderilmez.</div>' +
       '<div class="detail-grid">' +
-      cell('Sürüm', '1.0.0') +
+      cell('Sürüm', '1.0.4') +
       cell('Kaynak', 'TBB Risk Merkezi') +
       '</div>' +
       '<p class="desc small">Raporunuzu e-Devlet\'ten alın: <b>e-Devlet → Risk Merkezi Raporu Başvurusu → Raporu Görüntüle → PDF İndir</b>. Günde 1, ayda 4 rapor ücretsizdir.</p>' +
@@ -1200,7 +1242,6 @@
       var m = openModal(
         '<h3>Ekle</h3><div class="menu-list">' +
         menuItem('f-import', '📥', 'PDF\'den rapor yükle', 'e-Devlet Risk Merkezi Raporu') +
-        menuItem('f-manual', '➕', 'Manuel kart ekle', 'Raporda görünmeyen kart') +
         menuItem('f-gov', '🌐', 'e-Devlet\'ten rapor al', 'TBB Risk Merkezi başvurusu') +
         '</div>'
       );
@@ -1210,8 +1251,7 @@
           closeModal(m);
           setTimeout(function () {
             if (act2 === 'f-import') actions.pickPdf();
-            else if (act2 === 'f-gov') actions.openGov();
-            else openManualForm(null);
+            else actions.openGov();
           }, 60);
         };
       });

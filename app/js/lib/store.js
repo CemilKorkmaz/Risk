@@ -22,27 +22,39 @@
   }
 
   function emptyReminder() {
-    return { count: 0, days: [], time: '09:00' };
+    // Varsayılan: ayda 2 bildirim — ayın 1. ve 3. haftasının cuması
+    return { count: 2, mode: 'friday', days: [], time: '09:00' };
   }
 
   function emptyState() {
     return { v: 1, reports: [], manual: [], settings: { reminder: emptyReminder() } };
   }
 
-  /** Ayar doğrulama: bildirim hatırlatıcısı {count:0|1|2, days:[1..31], time:'HH:mm'} */
+  /**
+   * Ayar doğrulama: bildirim hatırlatıcısı
+   * {count:0|1|2, mode:'friday'|'custom', days:[1..31], time:'HH:mm'}
+   * - friday: ayın 1. ve 3. haftasının cuması (varsayılan)
+   * - custom: days alanındaki ay günleri
+   * Henüz ayarlanmamışsa (boş/nested olmayan) friday varsayılanı döner.
+   */
   function normalizeReminder(rm) {
     var out = emptyReminder();
     if (!rm || typeof rm !== 'object') return out;
-    if (rm.count === 1 || rm.count === 2) out.count = rm.count;
+    if (rm.count === 0 || rm.count === 1 || rm.count === 2) out.count = rm.count;
+    var days = [];
     if (Array.isArray(rm.days)) {
       var seen = {};
-      out.days = rm.days.filter(function (d) {
+      days = rm.days.filter(function (d) {
         var n = typeof d === 'number' ? d : parseInt(d, 10);
         if (!(n >= 1 && n <= 31) || seen[n]) return false;
         seen[n] = 1;
         return true;
       }).slice(0, 2).map(Number);
     }
+    out.days = days;
+    // Mod: açıkça 'custom' ya da gün dolu (eski kayıt) → özel; değilse friday
+    if (rm.mode === 'custom' || (!rm.mode && days.length)) out.mode = 'custom';
+    else out.mode = 'friday';
     if (typeof rm.time === 'string' && /^\d{1,2}:\d{2}$/.test(rm.time)) out.time = rm.time;
     return out;
   }

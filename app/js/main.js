@@ -110,6 +110,7 @@
         state.reports.push(report);
       }
       Store.saveNow(state);
+      scheduleOverdueReminder(report);
       return true;
     };
 
@@ -123,6 +124,24 @@
     }
     return Promise.resolve(proceed(true));
   }
+
+  /**
+   * Rapor yüklendiğinde gecikmeli borç varsa 5 gün sonra tek seferlik
+   * bildirim planlar (Android köprüsü). Toplam borç 0 ise bekleyen
+   * bildirimi iptal eder — rapor başına en fazla 1 bildirim gider.
+   */
+  function scheduleOverdueReminder(report) {
+    try {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.setOverdueReminder !== 'function') return;
+      var credits = (report && report.credits) || [];
+      var total = 0;
+      credits.forEach(function (c) { total += Number(c && c.over) || 0; });
+      window.AndroidBridge.setOverdueReminder(
+        JSON.stringify({ amount: Math.round(total * 100) / 100 })
+      );
+    } catch (e) { /* yoksay */ }
+  }
+  window.__syncOverdue = scheduleOverdueReminder;
 
   /* ---------- eylemler ---------- */
 
@@ -163,24 +182,6 @@
         msg += ' (bildirimler telefonda çalışır)';
       }
       UI.toast(msg, 'ok');
-      UI.render();
-    },
-
-    loadDemo: function () {
-      state = Sample.build();
-      Store.saveNow(state);
-      UI.toast('Örnek veri yüklendi', 'ok');
-      UI.setTab('dashboard');
-    },
-
-    addManual: function (data) {
-      var now = new Date().toISOString();
-      data.id = 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
-      data.createdAt = now;
-      data.updatedAt = now;
-      state.manual.push(data);
-      Store.saveNow(state);
-      UI.toast('Kart eklendi ✓', 'ok');
       UI.render();
     },
 
@@ -258,7 +259,8 @@
   function refreshReminder() {
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.setReminder === 'function') {
-        var r = (state.settings && state.settings.reminder) || { count: 0, days: [], time: '09:00' };
+        var r = (state.settings && state.settings.reminder) ||
+          { count: 2, mode: 'friday', days: [], time: '09:00' };
         window.AndroidBridge.setReminder(JSON.stringify(r));
       }
     } catch (e) { /* yoksay */ }
