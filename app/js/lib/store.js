@@ -21,15 +21,40 @@
     return null;
   }
 
+  function emptyReminder() {
+    return { count: 0, days: [], time: '09:00' };
+  }
+
   function emptyState() {
-    return { v: 1, reports: [], manual: [] };
+    return { v: 1, reports: [], manual: [], settings: { reminder: emptyReminder() } };
+  }
+
+  /** Ayar doğrulama: bildirim hatırlatıcısı {count:0|1|2, days:[1..31], time:'HH:mm'} */
+  function normalizeReminder(rm) {
+    var out = emptyReminder();
+    if (!rm || typeof rm !== 'object') return out;
+    if (rm.count === 1 || rm.count === 2) out.count = rm.count;
+    if (Array.isArray(rm.days)) {
+      var seen = {};
+      out.days = rm.days.filter(function (d) {
+        var n = typeof d === 'number' ? d : parseInt(d, 10);
+        if (!(n >= 1 && n <= 31) || seen[n]) return false;
+        seen[n] = 1;
+        return true;
+      }).slice(0, 2).map(Number);
+    }
+    if (typeof rm.time === 'string' && /^\d{1,2}:\d{2}$/.test(rm.time)) out.time = rm.time;
+    return out;
   }
 
   function normalize(s) {
     if (!s || typeof s !== 'object') return emptyState();
-    var out = { v: 1, reports: [], manual: [] };
+    var out = { v: 1, reports: [], manual: [], settings: { reminder: emptyReminder() } };
     if (Array.isArray(s.reports)) out.reports = s.reports.filter(function (r) { return r && r.reportDate; });
     if (Array.isArray(s.manual)) out.manual = s.manual.filter(function (m) { return m && m.name; });
+    if (s.settings && typeof s.settings === 'object') {
+      out.settings.reminder = normalizeReminder(s.settings.reminder);
+    }
     return out;
   }
 

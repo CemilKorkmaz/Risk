@@ -20,6 +20,9 @@ tıpkı klasik borç takip uygulamaları gibi.
 - 📊 **Kontenjan sayacı** — rapor haklarınız (günde 1, ayda 4, yılda 24) panelde
   sayılır; **🌐 e-Devlet'ten Rapor Al** düğmesi doğrudan başvuru sayfasına götürür
   (e-Devlet Kapısı uygulaması telefondaysa önce onda açılır).
+- ⏰ **Rapor hatırlatıcısı** — ayda 1 veya 2 bildirim; gününü ve saati seçin
+  (örn. ayın 7'si ve 17'si 09:00), «Risk raporunuzu çıkarınız» hatırlatması
+  telefon bildirimiyle gelsin. Cihaz yeniden başlatıldığında otomatik kurulur.
 - 🕐 **Geçmiş** — her yükleme zaman çizelgesinde birikir; rapor rapor karşılaştırın.
 - 🔒 **Tamamen yerel** — tüm veriler yalnızca telefonunuzda saklanır; hiçbir sunucuya
   gönderilmez. İnternet bağlantısı bile gerekmez.

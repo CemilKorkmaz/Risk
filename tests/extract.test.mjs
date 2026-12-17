@@ -189,8 +189,13 @@ if (fs.existsSync(realPath)) {
     `4 başvuru satırı (${report.applications && report.applications.length})`);
   const badBank = report.credits.filter((c) => /imzalan|bu rapor/i.test(c.bank || ''));
   ok(badBank.length === 0, `footer satırı banka sayılmamalı (${JSON.stringify(badBank.map((c) => c.bank))})`);
+  // Sayfa 2'de başlayan KMH kaydının banka başlığı PDF'te yok — önceki
+  // kayıttan (Yapı Kredi) devralınmalı.
+  const kmh = report.credits.find((c) => c.type === 'Kredili Mevduat Hesabı');
+  ok(kmh && kmh.bank === 'YAPI VE KREDİ BANKASI A.Ş.',
+    `sayfa geçişinde banka devralınmalı (${kmh && kmh.bank})`);
   console.log('  gerçek dosya:', report.credits.length, 'kredi,', report.applications.length, 'başvuru,',
-    'toplam borç:', report.summaryTotals.genel.debt);
+    'toplam borç:', report.summaryTotals.genel.debt, '| KMH bankası:', kmh.bank);
 } else {
   console.log('  (gerçek kullanıcı dosyası yok, atlandı:', realPath + ')');
 }

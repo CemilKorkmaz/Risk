@@ -182,6 +182,56 @@ ok(modal && modal.textContent.includes('Veriyi dışa aktar'), 'ayarlar açıld�
 window.UI.closeTopModal();
 await new Promise((r) => setTimeout(r, 260));
 
+// Rapor hatırlatıcısı
+doc.getElementById('btn-settings').click();
+await new Promise((r) => setTimeout(r, 30));
+modal = doc.querySelector('.modal');
+ok(modal && modal.textContent.includes('Rapor hatırlatıcısı'), 'ayarlar menüsünde hatırlatıcı girişi');
+modal.querySelector('[data-menu="reminder"]').click();
+await new Promise((r) => setTimeout(r, 320));
+modal = doc.querySelector('.modal');
+ok(modal && modal.querySelector('#rm-count'), 'hatırlatıcı modalı açıldı');
+ok(modal.querySelectorAll('#rm-count button').length === 3, '3 seçenek: kapalı/1/2');
+// 2 bildirim seç → iki gün girdisi çıkar
+modal.querySelectorAll('#rm-count button').forEach((b) => {
+  if (b.getAttribute('data-c') === '2') b.click();
+});
+ok(modal.querySelectorAll('.rm-day').length === 2, '2 gün girdisi göründü: ' + modal.querySelectorAll('.rm-day').length);
+modal.querySelectorAll('.rm-day')[0].value = '7';
+modal.querySelectorAll('.rm-day')[1].value = '17';
+modal.querySelector('#rm-time').value = '09:00';
+// Android köprüsü (uyarımları yakala)
+let bridgedReminder = null;
+window.AndroidBridge = { setReminder: (j) => { bridgedReminder = JSON.parse(j); return 'ok'; } };
+// Test harness'ında main state ile Store hafızası ayrıştı; raporları hafızaya tohumla
+window.Store.saveNow({
+  v: 1,
+  reports: window.__sampleState.reports,
+  manual: window.Store.get().manual || [],
+  settings: window.Store.get().settings
+});
+modal.querySelector('#rm-save').click();
+await new Promise((r) => setTimeout(r, 320));
+ok(bridgedReminder && bridgedReminder.count === 2 && bridgedReminder.days.join(',') === '7,17',
+  'köprüye gönderildi: ' + JSON.stringify(bridgedReminder));
+ok(!doc.querySelector('.modal'), 'kapatıldıktan sonra modal yok');
+const remState = window.Store.get().settings && window.Store.get().settings.reminder;
+ok(remState && remState.count === 2 && remState.days.join(',') === '7,17' && remState.time === '09:00',
+  'ayarlar state\'te: ' + JSON.stringify(remState));
+ok(window.Store.get().reports.length === 2,
+  'hatırlatıcı kaydı raporları silmez (bulunan: ' + window.Store.get().reports.length +
+  ', ayar: ' + JSON.stringify(window.Store.get().settings) + ')');
+// normalize: geçersiz günler süzülür
+window.Store.saveNow({
+  v: 1,
+  reports: window.Store.get().reports,
+  manual: window.Store.get().manual,
+  settings: { reminder: { count: 2, days: [7, 17, 40, 'x'], time: '09:00' } }
+});
+const nr = window.Store.get().settings.reminder;
+ok(nr.days.join(',') === '7,17', 'normalize geçersiz günleri süzer: ' + JSON.stringify(nr.days));
+delete window.AndroidBridge;
+
 // Geri düğmesi davranışı
 doc.getElementById('btn-settings').click();
 await new Promise((r) => setTimeout(r, 30));

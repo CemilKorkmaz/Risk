@@ -392,3 +392,8 @@ pre.json-box {
 .quota-num.q-ok { color: var(--green); }
 .quota-label { font-size: .75rem; font-weight: 700; margin-top: 6px; }
 .quota-sub { font-size: .66rem; color: var(--muted); margin-top: 2px; }
+
+/* Rapor hatırlatıcısı — gün seçimi */
+.rm-days { display: flex; gap: 12px; flex-wrap: wrap; }
+.rm-day-item { display: flex; align-items: center; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--ink-2); }
+.rm-day-item input { width: 66px; text-align: center; padding: 9px 8px !important; }
