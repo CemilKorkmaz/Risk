@@ -1,0 +1,19 @@
+{
+  "name": "risk-takip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "e-Devlet TBB Risk Merkezi Raporu borç takip uygulaması (Android + web arayüzü)",
+  "scripts": {
+    "test": "node tests/parser.test.mjs && node tests/integration.test.mjs && node tests/ui.smoke.test.mjs",
+    "test:parser": "node tests/parser.test.mjs",
+    "test:integration": "node tests/integration.test.mjs",
+    "test:ui": "node tests/ui.smoke.test.mjs",
+    "fixture": "python3 tests/make_fixture_pdf.py",
+    "icons": "python3 scripts/gen_icons.py",
+    "serve": "python3 -m http.server 8080 --directory app"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "pdfjs-dist": "3.11.174"
+  }
+}

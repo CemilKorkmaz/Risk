@@ -1,0 +1,110 @@
+name: APK Derle ve Yayınla
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK bileşenleri
+        run: |
+          yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+
+      - name: Gradle önbelleği
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: gradle-
+
+      - name: İmzalama anahtarını geri yükle
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: signing-key
+          key: signing-${{ github.run_id }}
+          restore-keys: signing-
+
+      - name: İmzalama anahtarını hazırla
+        run: |
+          mkdir -p signing-key
+          PW="RiskTakip-2026-Local"
+          if [ ! -f signing-key/release.keystore ]; then
+            echo "Yeni imzalama anahtarı üretiliyor (önbellekte saklanacak)…"
+            keytool -genkeypair -keystore signing-key/release.keystore -alias risk \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "$PW" -keypass "$PW" \
+              -dname "CN=Risk Takip, OU=Personal, O=CemilKorkmaz, C=TR"
+          else
+            echo "Önbellekten imzalama anahtarı yüklendi."
+          fi
+          echo "RISK_KEYSTORE_PATH=$GITHUB_WORKSPACE/signing-key/release.keystore" >> "$GITHUB_ENV"
+          echo "RISK_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "RISK_KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
+
+      - name: İmzalama anahtarını önbelleğe kaydet
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: signing-key
+          key: signing-${{ github.run_id }}
+
+      - name: APK derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease assembleDebug --no-daemon
+
+      - name: Çıktıyı adlandır
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            SRC=android/app/build/outputs/apk/release/app-release.apk
+            OUT="RiskTakip-${VERSION}.apk"
+          else
+            SRC=android/app/build/outputs/apk/debug/app-debug.apk
+            OUT="RiskTakip-${VERSION}-debug.apk"
+          fi
+          cp "$SRC" "$OUT"
+          echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
+          ls -la "$OUT"
+
+      - name: APK'yi iş artifact'ı olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiskTakip-apk
+          path: ${{ env.APK_NAME }}
+
+      - name: GitHub Release oluştur
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="e-Devlet Risk Merkezi Raporu borç takip uygulaması.
+
+          **Kurulum:** İndirdiğiniz \`RiskTakip-${GITHUB_REF_NAME}.apk\` dosyasına telefondan tıklayıp \"Bilinmeyen uygulamalara izin ver\" açın."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK_NAME" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK_NAME" \
+              --title "Risk Takip $GITHUB_REF_NAME" \
+              --notes "$NOTES"
+          fi

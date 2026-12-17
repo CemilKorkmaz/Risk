@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// İmzalama anahtarı yalnızca ortam değişkenleri varsa uygulanır (CI).
+def ksPath = System.getenv("RISK_KEYSTORE_PATH")
+def hasKs = ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()
+
+android {
+    namespace 'com.cemilkorkmaz.risktakip'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.cemilkorkmaz.risktakip"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    if (hasKs) {
+        signingConfigs {
+            release {
+                storeFile file(ksPath)
+                storePassword System.getenv("RISK_STORE_PASSWORD")
+                keyAlias "risk"
+                keyPassword System.getenv("RISK_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasKs) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            // imzasız/standart debug çıktısı
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    sourceSets {
+        main {
+            // Uygulama arayüzü (app/ klasörü) doğrudan varlıklar olarak paketlenir
+            assets.srcDirs += [rootProject.projectDir.absolutePath + "/../app"]
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.22"
+}

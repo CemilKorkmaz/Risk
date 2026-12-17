@@ -1,0 +1,173 @@
+/*
+ * Arayüz duman testi: jsdom içinde gerçek sayfayı yükler, örnek veriyle
+ * her sekmeyi ve önemli modalları açar.
+ * Çalıştırma: node tests/ui.smoke.test.mjs
+ */
+import { createRequire } from 'module';
+import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { JSDOM } from 'jsdom';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(__dirname, '..', 'app');
+
+let passed = 0;
+function ok(cond, msg) {
+  if (!cond) {
+    console.error('FAIL:', msg);
+    process.exitCode = 1;
+    throw new Error(msg);
+  }
+  passed++;
+}
+
+let html = fs.readFileSync(path.join(appDir, 'index.html'), 'utf8');
+// pdf.js bu ortamda yüklenmez (duman testine dahil değil)
+html = html.replace('<script src="js/vendor/pdf.min.js"></script>', '');
+html = html.replace('<script src="js/lib/extract.js"></script>', '');
+
+const dom = new JSDOM(html, {
+  url: 'http://localhost/',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true
+});
+const { window } = dom;
+
+// Hataları yakala
+const errors = [];
+window.addEventListener('error', (e) => errors.push(e.message || String(e.error)));
+
+function loadScript(rel) {
+  const code = fs.readFileSync(path.join(appDir, rel), 'utf8');
+  const script = window.document.createElement('script');
+  script.textContent = code;
+  window.document.body.appendChild(script);
+}
+
+loadScript('js/lib/format.js');
+loadScript('js/lib/parser.js');
+loadScript('js/lib/diff.js');
+loadScript('js/lib/store.js');
+loadScript('js/lib/sample.js');
+loadScript('js/ui.js');
+loadScript('js/main.js');
+
+ok(window.Fmt && window.RiskParser && window.Diff && window.Store && window.Sample && window.UI, 'kütüphaneler yüklendi');
+
+// DOMContentLoaded tetiklendi (jsdom otomatik ateşler); Store.load Promise zinciri kurulsun
+await new Promise((r) => setTimeout(r, 50));
+
+const doc = window.document;
+ok(doc.getElementById('view-dashboard').classList.contains('active'), 'panel sekmesi aktif');
+
+// Boş durum görünümü
+ok(doc.getElementById('dash-import'), 'boş durum içe aktarma düğmesi');
+ok(doc.getElementById('dash-demo'), 'örnek veri düğmesi');
+
+// Örnek veriyi yükle
+window.__sampleState = window.Sample.build();
+window.Store.saveNow(window.__sampleState);
+window.UI.render();
+
+const dash = doc.getElementById('view-dashboard');
+ok(dash.textContent.includes('Toplam Borç'), 'panel başlık');
+ok(dash.textContent.includes('238.596'), 'panel toplam borç: ' + dash.textContent.slice(0, 400));
+ok(dash.textContent.includes('47.843'), 'ziraat borcu panelde');
+ok(dash.querySelector('.chart-wrap svg'), 'grafik çizildi');
+ok(dash.textContent.includes('Değişen'), 'değişen kartlar bölümü');
+
+// Sekmeler
+for (const tab of ['cards', 'report', 'history', 'dashboard']) {
+  window.UI.setTab(tab);
+  const v = doc.getElementById('view-' + tab);
+  ok(v.classList.contains('active'), tab + ' sekmesi aktif');
+  ok(v.innerHTML.length > 100, tab + ' içerik dolu (' + v.innerHTML.length + ' karakter)');
+}
+
+// Kartlar sekmesi içerikleri
+window.UI.setTab('cards');
+const cards = doc.getElementById('view-cards');
+ok(cards.textContent.includes('FIBABANKA'), 'fiba kartı görünüyor');
+ok(cards.textContent.includes('Manuel'), 'manuel sekmesi etiketi');
+// manuel segment
+cards.querySelectorAll('[data-seg]').forEach((b) => {
+  if (b.getAttribute('data-seg') === 'manual') b.click();
+});
+ok(doc.getElementById('view-cards').textContent.includes('Garanti'), 'manuel kart listesi');
+
+// Rapor sekmesi
+window.UI.setTab('report');
+const rep = doc.getElementById('view-report');
+ok(rep.querySelector('.summary-table'), 'özet tablosu');
+ok(rep.textContent.includes('GENEL TOPLAM'), 'genel toplam satırı');
+ok(rep.querySelector('#report-select').options.length === 2, 'rapor seçici 2 rapor');
+ok(rep.textContent.includes('BİREYSEL KREDİ BAŞVURU') || rep.textContent.includes('Başvuruları'), 'başvurular bölümü');
+ok(rep.querySelectorAll('.status-item').length === 7, '7 durum bölümü');
+
+// Geçmiş sekmesi
+window.UI.setTab('history');
+const hist = doc.getElementById('view-history');
+ok(hist.querySelectorAll('.history-item').length === 2, '2 geçmiş kaydı');
+
+// Kredi detay modalı (rapor segmentine dön)
+window.UI.setTab('cards');
+doc.querySelectorAll('#view-cards [data-seg]').forEach((b) => {
+  if (b.getAttribute('data-seg') === 'report') b.click();
+});
+const firstCard = doc.querySelector('#view-cards .credit-card[data-credit]');
+ok(firstCard, 'kredi kartı var');
+firstCard.click();
+await new Promise((r) => setTimeout(r, 30));
+let modal = doc.querySelector('.modal');
+ok(modal, 'kredi detay modalı açıldı');
+ok(modal.textContent.includes('Toplam Borç'), 'detay alanları');
+ok(modal.textContent.includes('Raporlara Göre Değişim'), 'geçmiş tablosu');
+window.UI.closeTopModal();
+await new Promise((r) => setTimeout(r, 260));
+ok(!doc.querySelector('.modal'), 'modal kapandı');
+
+// Manuel kart formu
+window.UI.openManualForm(null);
+await new Promise((r) => setTimeout(r, 30));
+modal = doc.querySelector('.modal');
+ok(modal && modal.querySelector('#mf-save'), 'manuel form açıldı');
+modal.querySelector('#mf-name').value = 'Test Bankası';
+modal.querySelector('#mf-limit').value = '10.000,50';
+modal.querySelector('#mf-debt').value = '2500';
+modal.querySelector('#mf-save').click();
+await new Promise((r) => setTimeout(r, 30));
+const st = window.Store.get();
+ok(st.manual.some((m) => m.name === 'Test Bankası'), 'manuel kart kaydedildi');
+ok(st.manual.find((m) => m.name === 'Test Bankası').limit === 10000.5, 'limit ayrıştırıldı: ' + st.manual.find((m) => m.name === 'Test Bankası').limit);
+
+// Ayarlar modalı (önceki modalın kapanmasını bekle)
+await new Promise((r) => setTimeout(r, 300));
+doc.getElementById('btn-settings').click();
+await new Promise((r) => setTimeout(r, 30));
+modal = doc.querySelector('.modal');
+ok(modal && modal.textContent.includes('Veriyi dışa aktar'), 'ayarlar açıldı');
+window.UI.closeTopModal();
+await new Promise((r) => setTimeout(r, 260));
+
+// Geri düğmesi davranışı
+doc.getElementById('btn-settings').click();
+await new Promise((r) => setTimeout(r, 30));
+ok(window.__onBack() === true, 'geri tuşu modalı kapatır');
+await new Promise((r) => setTimeout(r, 260));
+window.UI.setTab('cards');
+ok(window.__onBack() === true, 'geri tuşu panele döner');
+ok(window.__onBack() === false, 'panelde geri tuşu pasif');
+
+// FAB
+doc.getElementById('fab').click();
+await new Promise((r) => setTimeout(r, 30));
+modal = doc.querySelector('.modal');
+ok(modal && modal.textContent.includes('PDF'), 'FAB menüsü');
+window.UI.closeTopModal();
+
+ok(errors.length === 0, 'JS hatası yok: ' + errors.join(' | '));
+
+console.log('OK — arayüz duman testi: ' + passed + ' kontrol başarılı');
