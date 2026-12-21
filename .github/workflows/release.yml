@@ -65,7 +65,7 @@ jobs:
               grep -E "^e: |error: " "$RUNNER_TEMP/gradle.log" | head -n12 | while IFS= read -r line; do
                 echo "::error::[derleyici] $line"
               done
-              tail -n48 "$RUNNER_TEMP/gradle.log" | awk '{ l[NR] = $0 } END {
+              tail -n48 "$RUNNER_TEMP/gradle.log" | sed -e 's/\x1b\[[0-9;]*[mGKH]//g' | awk '{ l[NR] = $0 } END {
                 for (i = 1; i <= NR; i +=6) {
                   m = l[i]
                   for (j = i +1; j <= i +6 && j <= NR; j++) m = m "%0A" l[j]
