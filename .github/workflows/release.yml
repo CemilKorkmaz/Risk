@@ -23,7 +23,7 @@ jobs:
 
       - name: Android SDK bileşenleri
         run: |
-          yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          yes | sdkmanager "platforms;android-34" "platforms;android-36" "build-tools;34.0.0" "build-tools;36.0.0" >/dev/null 2>&1 || true
 
       - name: İmzalama anahtarını hazırla (repository secrets)
         env:
