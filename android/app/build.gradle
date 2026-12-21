@@ -6,6 +6,7 @@ plugins {
 // İmzalama anahtarı yalnızca ortam değişkenleri varsa uygulanır (CI).
 def ksPath = System.getenv("RISK_KEYSTORE_PATH")
 def hasKs = ksPath != null && !ksPath.isEmpty() && file(ksPath).exists()
+def ksAlias = System.getenv("RISK_KEY_ALIAS") ?: "risk"
 
 android {
     namespace 'com.cemilkorkmaz.risktakip'
