@@ -62,8 +62,9 @@ class MainActivity : Activity() {
         // API30 altı: zorunluluk yok, mevcut davranış aynen korunur.
         if (Build.VERSION.SDK_INT >= 30) {
             webView.setOnApplyWindowInsetsListener { v, insets ->
-                val t = android.view.WindowInsets.Type
-                val sys = insets.getInsets(t.systemBars() or t.displayCutout())
+                val mask = android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout()
+                val sys = insets.getInsets(mask)
                 v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
                 insets
             }
