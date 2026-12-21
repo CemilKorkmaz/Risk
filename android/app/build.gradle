@@ -24,7 +24,7 @@ android {
             release {
                 storeFile file(ksPath)
                 storePassword System.getenv("RISK_STORE_PASSWORD")
-                keyAlias "risk"
+                keyAlias ksAlias
                 keyPassword System.getenv("RISK_KEY_PASSWORD")
             }
         }
