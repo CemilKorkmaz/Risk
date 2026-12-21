@@ -57,6 +57,19 @@ class MainActivity : Activity() {
         webView = WebView(this)
         setContentView(webView)
 
+        // Android15+/16: hedef SDK36 ile edge-to-edge zorunlu — WebView'i
+        // sistem çubukları (durum/Gezinme) ve çentik kadar içeri al.
+        // API30 altı: zorunluluk yok, mevcut davranış aynen korunur.
+        if (Build.VERSION.SDK_INT >= 30) {
+            webView.setOnApplyWindowInsetsListener { v, insets ->
+                val t = android.view.WindowInsets.Type
+                val sys = insets.getInsets(t.systemBars() or t.displayCutout())
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
+                insets
+            }
+            webView.requestApplyInsets()
+        }
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
