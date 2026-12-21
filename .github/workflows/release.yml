@@ -1,4 +1,4 @@
-name: APK Derle ve Yayınla
+name: AAB ve APK Derle ve Yayınla
 
 on:
   push:
@@ -25,83 +25,96 @@ jobs:
         run: |
           yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
 
-      - name: İmzalama anahtarını geri yükle
-        uses: actions/cache/restore@v4
-        continue-on-error: true
-        with:
-          path: signing-key
-          key: signing-${{ github.run_id }}
-          restore-keys: signing-
-
-      - name: İmzalama anahtarını hazırla
+      - name: İmzalama anahtarını hazırla (repository secrets)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          mkdir -p signing-key
-          PW="RiskTakip-2026-Local"
-          if [ ! -f signing-key/release.keystore ]; then
-            echo "Yeni imzalama anahtarı üretiliyor (önbellekte saklanacak)…"
-            keytool -genkeypair -keystore signing-key/release.keystore -alias risk \
-              -keyalg RSA -keysize 2048 -validity 3650 \
-              -storepass "$PW" -keypass "$PW" \
-              -dname "CN=Risk Takip, OU=Personal, O=CemilKorkmaz, C=TR"
-          else
-            echo "Önbellekten imzalama anahtarı yüklendi."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_STORE_PASSWORD" ]; then
+            echo "::error::Repository secrets eksik. Settings > Secrets and variables > Actions altında ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD ve ANDROID_STORE_PASSWORD tanımlı olmalı."
+            exit 1
           fi
-          echo "RISK_KEYSTORE_PATH=$GITHUB_WORKSPACE/signing-key/release.keystore" >> "$GITHUB_ENV"
-          echo "RISK_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-          echo "RISK_KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
+          mkdir -p signing-key
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > signing-key/upload.keystore
+          if [ ! -s signing-key/upload.keystore ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 çözülemedi (keystore dosyası boş). Base64 çıktısını kontrol et."
+            exit 1
+          fi
+          echo "RISK_KEYSTORE_PATH=$GITHUB_WORKSPACE/signing-key/upload.keystore" >> "$GITHUB_ENV"
+          echo "RISK_STORE_PASSWORD=$ANDROID_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "RISK_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "RISK_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
 
-      - name: İmzalama anahtarını önbelleğe kaydet
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: signing-key
-          key: signing-${{ github.run_id }}
-
-      - name: APK derle
+      - name: Release derle (APK + AAB)
         working-directory: android
         run: |
           chmod +x gradlew
           set -o pipefail
           build() {
-            ./gradlew assembleRelease assembleDebug --no-daemon "$@" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            ./gradlew assembleRelease bundleRelease --no-daemon "$@" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           }
           if ! build; then
-            echo "::warning::İlk derleme denemesi başarısız — 20 sn sonra taze bağımlılıklarla tekrar deneniyor…"
+            echo "::warning::İlk derleme denemesi başarısız —20 sn sonra taze bağımlılıklarla tekrar deneniyor…"
             sleep 20
             if ! build --refresh-dependencies; then
-              echo "::group::Gradle log (son 120 satır)"
-              tail -n 120 "$RUNNER_TEMP/gradle.log"
+              echo "::group::Gradle log (son120 satır)"
+              tail -n120 "$RUNNER_TEMP/gradle.log"
               echo "::endgroup::"
-              # Kotlin/derleyici hataları
-              grep -E "^e: |error: " "$RUNNER_TEMP/gradle.log" | head -n 12 | while IFS= read -r line; do
+              grep -E "^e: |error: " "$RUNNER_TEMP/gradle.log" | head -n12 | while IFS= read -r line; do
                 echo "::error::[derleyici] $line"
               done
-              # Logun sonu ham haliyle (hata satırları What went wrong bölümünün üstündedir);
-              # çok satırlı mesajlar %0A ile birleştirilir.
-              tail -n 48 "$RUNNER_TEMP/gradle.log" | awk '{ l[NR] = $0 } END {
-                for (i = 1; i <= NR; i += 6) {
+              tail -n48 "$RUNNER_TEMP/gradle.log" | awk '{ l[NR] = $0 } END {
+                for (i = 1; i <= NR; i +=6) {
                   m = l[i]
-                  for (j = i + 1; j <= i + 6 && j <= NR; j++) m = m "%0A" l[j]
+                  for (j = i +1; j <= i +6 && j <= NR; j++) m = m "%0A" l[j]
                   print "::error::[log sonu] " m
                 }
               }'
-              exit 1
+              exit1
             fi
           fi
 
       - name: Çıktıyı adlandır
         run: |
           VERSION="${GITHUB_REF_NAME:-dev}"
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            SRC=android/app/build/outputs/apk/release/app-release.apk
-            OUT="RiskTakip-${VERSION}.apk"
-          else
-            SRC=android/app/build/outputs/apk/debug/app-debug.apk
-            OUT="RiskTakip-${VERSION}-debug.apk"
+          VERSION="${VERSION//\//-}"
+          AAB_SRC=android/app/build/outputs/bundle/release/app-release.aab
+          APK_SRC=android/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$AAB_SRC" ]; then
+            echo "::error::AAB üretilemedi: $AAB_SRC yok (bundleRelease çalışmadı?)"
+            exit1
           fi
-          cp "$SRC" "$OUT"
-          echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
-          ls -la "$OUT"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::APK üretilemedi: $APK_SRC yok"
+            exit1
+          fi
+          AAB_NAME="RiskTakip-${VERSION}.aab"
+          APK_NAME="RiskTakip-${VERSION}.apk"
+          cp "$AAB_SRC" "$AAB_NAME"
+          cp "$APK_SRC" "$APK_NAME"
+          echo "AAB_NAME=$AAB_NAME" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          ls -la "$AAB_NAME" "$APK_NAME"
+
+      - name: AAB doğrula ve imzayı incele
+        run: |
+          echo "::notice::AAB: $AAB_NAME ($(stat -c%s "$AAB_NAME") bayt)"
+          unzip -l "$AAB_NAME" | grep -q "BundleConfig.pb" || { echo "::error::AAB içinde BundleConfig.pb yok — dosya geçerli bir bundle değil!"; exit1; }
+          unzip -l "$AAB_NAME" | grep -E "base/manifest/AndroidManifest.xml|base/resources.pb" | while IFS= read -r line; do
+            echo "::notice::$line"
+          done
+          VERIFY_OUT="$(jarsigner -verify "$AAB_NAME" 2>&1 || true)"
+          echo "$VERIFY_OUT"
+          if ! echo "$VERIFY_OUT" | grep -q "jar verified"; then
+            echo "::error::AAB imzası doğrulanamadı (jarsigner: jar verified yok)."
+            exit1
+          fi
+          echo "::notice::AAB imzası geçerli (jar verified)"
+          keytool -printcert -jarfile "$AAB_NAME" | grep -E "Owner:|SHA256:" | while IFS= read -r line; do
+            echo "::notice::[imza] $line"
+          done
 
       - name: APK doğrula
         run: |
@@ -109,26 +122,34 @@ jobs:
           unzip -l "$APK_NAME" | grep -E "assets/(index\.html|styles\.css|js/vendor/pdf\.min\.js|js/lib/parser\.js)|classes\.dex|AndroidManifest" | while IFS= read -r line; do
             echo "::notice::$line"
           done
-          unzip -l "$APK_NAME" | grep -q "assets/index.html" || { echo "::error::APK içinde assets/index.html YOK — varlık kaynak dizini paketlenmedi!"; exit 1; }
-          unzip -l "$APK_NAME" | grep -q "assets/js/vendor/pdf.min.js" || { echo "::error::APK içinde pdf.js YOK!"; exit 1; }
+          unzip -l "$APK_NAME" | grep -q "assets/index.html" || { echo "::error::APK içinde assets/index.html YOK — varlık kaynak dizini paketlenmedi!"; exit1; }
+          unzip -l "$APK_NAME" | grep -q "assets/js/vendor/pdf.min.js" || { echo "::error::APK içinde pdf.js YOK!"; exit1; }
           SIG="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           if [ -x "$SIG" ]; then
-            "$SIG" verify "$APK_NAME" || { echo "::error::APK imzası doğrulanamadı!"; exit 1; }
+            "$SIG" verify "$APK_NAME" || { echo "::error::APK imzası doğrulanamadı!"; exit1; }
             echo "::notice::APK imzası geçerli"
           fi
+
+      - name: AAB'yi iş artifact'ı olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiskTakip-aab
+          path: ${{ env.AAB_NAME }}
+          retention-days:90
 
       - name: APK'yi iş artifact'ı olarak yükle
         uses: actions/upload-artifact@v4
         with:
           name: RiskTakip-apk
           path: ${{ env.APK_NAME }}
+          retention-days:90
 
       - name: GitHub Release oluştur
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="e-Devlet Risk Merkezi Raporu borç takip uygulaması.
+          NOTES="Risk raporunuzu yükleyip kart, limit ve borçlarınızı takip eden bağımsız finansal takip uygulaması.
 
           **Kurulum:** İndirdiğiniz \`RiskTakip-${GITHUB_REF_NAME}.apk\` dosyasına telefondan tıklayıp \"Bilinmeyen uygulamalara izin ver\" açın."
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
